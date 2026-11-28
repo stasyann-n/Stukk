@@ -1,136 +1,147 @@
-import { useEffect, useState } from 'react'
-import { getCompatibility } from './data/compatibility'
-import { candidates, findCandidate } from './data/demo'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { BottomNav } from './components/Navigation'
+import { add, applyToGroup, decideApplication, knock, newId, removeMember, toggle, upsertGroup } from './data/actions'
+import { demoProfile, freshDemo, groupKey, me, personalKey, sampleDemo, studentById } from './data/demo'
 import { readDemo, saveDemo } from './data/storage'
-import ApartmentsPage from './pages/ApartmentsPage'
-import ChatPage, { EmptyChatsPage } from './pages/ChatPage'
+import ChatPage, { ChatsPage } from './pages/ChatPage'
 import DoorsPage from './pages/DoorsPage'
+import GroupsPage, { GroupPage } from './pages/GroupsPage'
 import HomePage from './pages/HomePage'
-import ProfilePage from './pages/ProfilePage'
-import RulesPage from './pages/RulesPage'
-import type { Candidate, Filter } from './types/demo'
+import ProfilePage, { OwnProfilePage } from './pages/ProfilePage'
+import RulesPage, { FinishedPage } from './pages/RulesPage'
+import type { Group, StudentProfile } from './types/demo'
 
-function readRoute() {
-  const [page, id, source] = window.location.hash.slice(1).split('/')
-  return { page, id, source }
-}
-
-function go(hash: string) {
-  window.location.hash = hash
-}
+const readRoute = () => window.location.hash.slice(1)
+const go = (route: string) => { window.location.hash = route }
 
 export default function App() {
   const [route, setRoute] = useState(readRoute)
-  const [demo, setDemo] = useState(readDemo)
+  const [state, setState] = useState(readDemo)
+  const [page, id, section, parent] = route.split('/')
+  const { profile } = state
 
   useEffect(() => {
-    function onNavigate() {
+    function navigate() {
       setRoute(readRoute())
       window.scrollTo(0, 0)
     }
-
-    window.addEventListener('hashchange', onNavigate)
-    return () => window.removeEventListener('hashchange', onNavigate)
+    window.addEventListener('hashchange', navigate)
+    return () => window.removeEventListener('hashchange', navigate)
   }, [])
 
-  useEffect(() => {
-    saveDemo(demo)
-  }, [demo])
+  useEffect(() => { saveDemo(state) }, [state])
 
-  const candidate = candidates[demo.candidateIndex] ?? candidates[0]
-  const profile = findCandidate(route.id)
-  const match = findCandidate(demo.matches.at(-1))
-  const chat = route.id && demo.matches.includes(route.id) ? findCandidate(route.id) : match
+  function changeProfile(patch: Partial<StudentProfile>) {
+    setState((current) => ({ ...current, profile: { ...current.profile, ...patch } }))
+  }
 
-  function nextCandidate(from: Candidate) {
-    setDemo((state) => ({
-      ...state,
-      candidateIndex: (candidates.indexOf(from) + 1) % candidates.length,
-    }))
+  function openDemo() {
+    setState((current) => ({ ...current, ...sampleDemo(), profile: demoProfile, completed: true, step: 0 }))
     go('doors')
   }
 
-  function toggleSaved(id: string) {
-    setDemo((state) => ({
-      ...state,
-      savedIds: state.savedIds.includes(id) ? state.savedIds.filter((savedId) => savedId !== id) : [...state.savedIds, id],
+  function finishProfile() {
+    setState((current) => ({ ...current, step: 0, completed: true, profile: { ...current.profile, name: current.profile.name.trim() } }))
+    go(id === 'edit' ? 'me' : 'ready')
+  }
+
+  function onKnock(studentId: string) {
+    const next = knock(state, studentId)
+    if (next === state) return
+    setState((current) => knock(current, studentId))
+    if (next.matches.includes(studentId)) go(`chat/person/${studentId}`)
+  }
+
+  function onSave(studentId: string) {
+    setState((current) => ({ ...current, saved: toggle(current.saved, studentId) }))
+  }
+
+  function onSaveGroup(group: Group) {
+    setState((current) => upsertGroup(current, group))
+    go(`groups/${group.id}`)
+  }
+
+  const onRead = useCallback((key: string) => {
+    setState((current) => ({ ...current, unread: current.unread.filter((item) => item !== key) }))
+  }, [])
+
+  function onSend(key: string, text: string) {
+    const message = { id: newId(), author: me, text }
+    setState((current) => ({
+      ...current, messages: { ...current.messages, [key]: [...(current.messages[key] ?? []), message] },
     }))
   }
 
-  function knock(person: Candidate) {
-    setDemo((state) => ({
-      ...state,
-      knockedIds: state.knockedIds.includes(person.id) ? state.knockedIds : [...state.knockedIds, person.id],
-      matches: person.reciprocates && !state.matches.includes(person.id) ? [...state.matches, person.id] : state.matches,
-    }))
-    if (person.reciprocates) go(`chat/${person.id}`)
-  }
+  let content: ReactNode
+  let active: string | undefined
 
-  function isPending(person: Candidate) {
-    return demo.knockedIds.includes(person.id) && !demo.matches.includes(person.id)
-  }
-
-  function applyFilter(apartmentFilter: Filter) {
-    setDemo((state) => ({ ...state, apartmentFilter }))
-  }
-
-  function sendMessage(id: string, message: string) {
-    setDemo((state) => ({
-      ...state,
-      messages: { ...state.messages, [id]: [...(state.messages[id] ?? []), message] },
-    }))
-  }
-
-  let content
-  switch (route.page) {
-    case 'rules':
-      content = <RulesPage
-        preferences={demo.preferences}
-        fromApp={route.id === 'edit'}
-        onChange={(preferences) => setDemo((state) => ({ ...state, preferences }))}
-      />
-      break
-    case 'profile':
-      if (profile) {
-        content = <ProfilePage
-          candidate={profile}
-          preferences={demo.preferences}
-          pending={isPending(profile)}
-          fromChat={route.source === 'chat' && demo.matches.includes(profile.id)}
-          onNext={() => nextCandidate(profile)}
-          onKnock={() => knock(profile)}
-        />
+  if (page === 'rules' || (!state.completed && page && page !== 'home' && page !== 'me')) {
+    const editing = id === 'edit' && state.completed
+    content = <RulesPage profile={profile} step={state.step} editing={editing} onChange={changeProfile}
+      onStep={(step) => setState((current) => ({ ...current, step }))}
+      onFinish={finishProfile} />
+  } else {
+    switch (page) {
+      case 'ready':
+        content = <FinishedPage />
+        break
+      case 'doors':
+        active = 'doors'
+        content = <DoorsPage state={state} tab={id === 'catalog' || id === 'saved' ? id : 'recommended'} requests={id === 'requests'}
+          onKnock={onKnock} onSave={onSave}
+          onSkip={(studentId) => setState((current) => ({ ...current, skipped: add(current.skipped, studentId) }))}
+          onResetSkips={() => setState((current) => ({ ...current, skipped: [] }))}
+          onDismiss={(studentId) => setState((current) => ({ ...current, dismissed: add(current.dismissed, studentId) }))} />
+        break
+      case 'profile':
+      case 'student': {
+        const student = id && !state.blocked.includes(id) ? studentById(id) : undefined
+        const back = section === 'chat' ? `#chat/person/${id}` : section === 'group' ? `#groups/${parent}`
+          : section === 'catalog' || section === 'saved' || section === 'requests' ? `#doors/${section}` : '#doors'
+        content = student ? <ProfilePage key={student.id} student={student} state={state} back={back}
+          onKnock={() => onKnock(student.id)} onSave={() => onSave(student.id)}
+          onBlock={() => {
+            setState((current) => ({ ...current, blocked: add(current.blocked, student.id) }))
+            go('doors')
+          }}
+          onReport={(reason) => setState((current) => ({ ...current, reported: { ...current.reported, [student.id]: reason } }))} />
+          : <main className="screen detail-page stack"><h1>Профіль недоступний</h1><a className="button button--primary" href="#doors">До пошуку</a></main>
         break
       }
-      // An unknown candidate link still opens the browsing screen.
-    case 'doors':
-      content = <DoorsPage
-        candidate={candidate}
-        preferences={demo.preferences}
-        score={getCompatibility(demo.preferences, candidate).total}
-        saved={demo.savedIds.includes(candidate.id)}
-        pending={isPending(candidate)}
-        onNext={() => nextCandidate(candidate)}
-        onKnock={() => knock(candidate)}
-        onSave={() => toggleSaved(candidate.id)}
-      />
-      break
-    case 'chat':
-      content = chat ? <ChatPage
-        key={chat.id}
-        candidate={chat}
-        score={getCompatibility(demo.preferences, chat).total}
-        messages={demo.messages[chat.id] ?? []}
-        onSend={(message) => sendMessage(chat.id, message)}
-        onOpenListing={() => applyFilter('all')}
-      /> : <EmptyChatsPage />
-      break
-    case 'apartments':
-      content = <ApartmentsPage budget={demo.preferences.budget} filter={demo.apartmentFilter} match={match} onFilter={applyFilter} />
-      break
-    default:
-      content = <HomePage />
+      case 'groups': {
+        const group = state.groups.find((item) => item.id === id)
+        active = 'groups'
+        content = group ? <GroupPage key={group.id} state={state} group={group} onSave={onSaveGroup}
+          onApply={() => setState((current) => applyToGroup(current, group.id))}
+          onDecide={(studentId, decision) => setState((current) => decideApplication(current, group.id, studentId, decision))}
+          onRemove={(studentId) => setState((current) => removeMember(current, group.id, studentId))} />
+          : <GroupsPage state={state} onSave={onSaveGroup} />
+        break
+      }
+      case 'chat': {
+        const group = id === 'group' ? state.groups.find((item) => item.id === section && item.members.includes(me)) : undefined
+        const person = id === 'person' ? section : id
+        const student = person && state.matches.includes(person) && !state.blocked.includes(person) ? studentById(person) : undefined
+        const key = group ? groupKey(group.id) : student ? personalKey(student.id) : undefined
+        if (key) {
+          content = <ChatPage key={key} state={state} student={student} group={group} threadKey={key}
+            onRead={onRead} onSend={(message) => onSend(key, message)} />
+        } else {
+          active = 'chat'
+          content = <ChatsPage state={state} />
+        }
+        break
+      }
+      case 'me':
+        active = 'me'
+        content = <OwnProfilePage state={state} onChange={changeProfile} onVerify={() => changeProfile({ verified: true })}
+          onUnblock={(studentId) => setState((current) => ({ ...current, blocked: current.blocked.filter((item) => item !== studentId) }))}
+          onReset={() => { setState(freshDemo()); go('home') }} />
+        break
+      default:
+        content = <HomePage hasProfile={state.completed} hasDraft={Boolean(profile.name || profile.age || state.step)} onDemo={openDemo} />
+    }
   }
 
-  return <div className="app">{content}</div>
+  return <div className="app">{content}{active && <BottomNav active={active} />}</div>
 }

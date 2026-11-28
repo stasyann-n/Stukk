@@ -20,9 +20,9 @@ export function BackLink({ href, circle = false }: { href: string; circle?: bool
 
 const tabs: ReadonlyArray<{ id: string; href: string; label: string; icon: IconName }> = [
   { id: 'doors', href: '#doors', label: 'Двері', icon: 'door' },
-  { id: 'apartments', href: '#apartments', label: 'Квартири', icon: 'home' },
+  { id: 'groups', href: '#groups', label: 'Групи', icon: 'group' },
   { id: 'chat', href: '#chat', label: 'Чати', icon: 'chat' },
-  { id: 'rules', href: '#rules/edit', label: 'Профіль', icon: 'person' },
+  { id: 'me', href: '#me', label: 'Профіль', icon: 'person' },
 ]
 
 export function BottomNav({ active }: { active: string }) {

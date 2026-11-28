@@ -26,7 +26,7 @@ export function EntryDoors() {
 }
 
 export function CandidateDoor({ tone, small = false }: { tone: Tone; small?: boolean }) {
-  const viewBox = small ? '0 0 150 190' : '0 0 300 290'
+  const viewBox = small ? '0 0 150 190' : '0 0 300 245'
 
   return (
     <svg className={`candidate-door tone-${tone}`} aria-hidden="true" viewBox={viewBox}>
@@ -43,15 +43,6 @@ export function CandidateDoor({ tone, small = false }: { tone: Tone; small?: boo
           <path d="M44 290a106 94 0 0 1 212 0Z" className="candidate-door__figure" />
         </>
       )}
-    </svg>
-  )
-}
-
-export function FloorPlan({ alternate = false }: { alternate?: boolean }) {
-  return (
-    <svg className="floor-plan" aria-hidden="true" viewBox="0 0 184 76" fill="none">
-      <rect x="2" y="2" width="180" height="72" rx="4" />
-      {alternate ? <path d="M60 2v72m0-26h59v26m-11-47h12" /> : <path d="M75 2v72m0-36h36v36M65 19h10" />}
     </svg>
   )
 }

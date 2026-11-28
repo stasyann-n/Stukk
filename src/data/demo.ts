@@ -1,156 +1,105 @@
-import type { Apartment, Candidate, Cleanliness, Filter, GuestFrequency, Preferences, Schedule } from '../types/demo'
+import type { Application, DemoState, Group, Message, Student, StudentProfile } from '../types/demo'
 
-export const housing = {
-  city: 'Київ',
-  roomCount: 2,
-  rentShares: 2,
-  moveIn: 'з вересня',
-  metroFilterMinutes: 10,
-  priceFilterLimit: 8500,
-  minBudget: 4000,
-  maxBudget: 18000,
-  budgetStep: 500,
+export const me = 'me'
+
+export const emptyProfile: StudentProfile = {
+  name: '', age: '', university: '', major: '', year: '', city: '', tone: 'lavender', answers: {},
+  targetCity: '', districts: [], budget: 0, moveIn: '', roommates: 0, joinGroup: true, priorities: [],
+  interests: [], bio: '', ideal: '', status: 'active', hidden: false, verified: false,
 }
 
-const roomNames: Record<number, { title: string; object: string }> = {
-  1: { title: 'Однокімнатна', object: 'однокімнатну' },
-  2: { title: 'Двокімнатна', object: 'двокімнатну' },
-  3: { title: 'Трикімнатна', object: 'трикімнатну' },
-  4: { title: 'Чотирикімнатна', object: 'чотирикімнатну' },
+export const demoProfile: StudentProfile = {
+  ...emptyProfile,
+  name: 'Марко', age: '20', university: 'КПІ ім. Ігоря Сікорського', major: 'Дизайн', city: 'Київ', year: '3',
+  tone: 'lime', targetCity: 'Київ', districts: ['Поділ', 'Голосіїв'], budget: 6500, roommates: 2,
+  answers: { wake: 2, sleep: 2, clean: 1, dishes: 0, chores: 1, guests: 2, overnight: 1, smoking: 0, acceptSmoking: 0, pets: 1, social: 1 },
+  interests: ['Творчість', 'Готування'],
+  bio: 'Вчуся на дизайні, у вихідні готую сніданки й гуляю містом.',
+  ideal: 'Люди, з якими можна домовитися про спільні справи.',
+  verified: true,
 }
 
-export const roomName = roomNames[housing.roomCount] ?? {
-  title: `${housing.roomCount}-кімнатна`,
-  object: `${housing.roomCount}-кімнатну квартиру`,
-}
-
-export const defaultPreferences: Preferences = {
-  schedule: 'late',
-  cleanliness: 4,
-  guests: 'sometimes',
-  smokeFree: true,
-  catAllowed: false,
-  budget: 9000,
-}
-
-export const schedules: Record<Schedule, string> = {
-  early: 'Жайворонок',
-  late: 'Сова',
-  flexible: 'По-різному',
-}
-
-export const guests: Record<GuestFrequency, string> = {
-  rare: 'Рідко',
-  sometimes: 'Іноді',
-  often: 'Часто',
-}
-
-export const cleanlinessLevels: readonly Cleanliness[] = [1, 2, 3, 4, 5]
-
-const number = new Intl.NumberFormat('uk-UA', { maximumFractionDigits: 0 })
-
-export function money(value: number) {
-  return `${number.format(value)} ₴`
-}
-
-export const apartmentFilters: Record<Filter, string> = {
-  all: 'Усі',
-  metro: 'Біля метро',
-  furnished: 'З меблями',
-  budget: `До ${money(housing.priceFilterLimit)}`,
-}
-
-export const candidates: readonly [Candidate, ...Candidate[]] = [
-  {
-    id: 'solomiia',
-    name: 'Соломія',
-    withName: 'Соломією',
-    age: 19,
-    subject: 'Журналістика',
-    year: 2,
-    studentLabel: 'Студентка',
-    tone: 'coral',
-    schedule: 'early',
-    cleanliness: 4,
-    guests: 'sometimes',
-    smokes: false,
-    hasCat: false,
-    acceptsSchedules: ['early', 'late'],
-    preferredCleanliness: 5,
-    preferredGuests: 'rare',
-    targetRent: 9000,
-    reciprocates: true,
-    bio: 'Вчуся на журналістиці, ввечері пишу й читаю. Вдома люблю тишу, а раз на тиждень ми готуємо вечерю разом.',
-    interests: ['Книги', 'Готування', 'Йога', 'Подкасти'],
-  },
-  {
-    id: 'maksym',
-    name: 'Максим',
-    withName: 'Максимом',
-    age: 20,
-    subject: 'Комп’ютерні науки',
-    year: 3,
-    studentLabel: 'Студент',
-    tone: 'lavender',
-    schedule: 'late',
-    cleanliness: 3,
-    guests: 'often',
-    smokes: false,
-    hasCat: true,
-    acceptsSchedules: ['late', 'flexible'],
-    preferredCleanliness: 3,
-    preferredGuests: 'often',
-    targetRent: 8500,
-    reciprocates: false,
-    bio: 'Після пар люблю настільні ігри й готую каву. Шукаю сусіда, якому комфортно жити з котом.',
-    interests: ['Настільні ігри', 'Кава', 'Музика'],
-  },
-  {
-    id: 'daryna',
-    name: 'Дарина',
-    withName: 'Дариною',
-    age: 21,
-    subject: 'Архітектура',
-    year: 4,
-    studentLabel: 'Студентка',
-    tone: 'lime',
-    schedule: 'flexible',
-    cleanliness: 5,
-    guests: 'rare',
-    smokes: false,
-    hasCat: false,
-    acceptsSchedules: ['early', 'flexible'],
-    preferredCleanliness: 4,
-    preferredGuests: 'sometimes',
-    targetRent: 10000,
-    reciprocates: false,
-    bio: 'Малюю, збираю кімнатні рослини й ціную тихі вечори. Люблю, коли вдома є місце для спільної вечері.',
-    interests: ['Малювання', 'Рослини', 'Дизайн'],
-  },
+type Seed = readonly [id: string, name: string, age: number, major: string, city: string, district: string, budget: number, bio: string]
+const people: Seed[] = [
+  ['solomiia', 'Соломія', 19, 'Журналістика', 'Київ', 'Поділ', 6000, 'Пишу репортажі, читаю та люблю вечеряти разом.'],
+  ['maksym', 'Максим', 20, 'Комп’ютерні науки', 'Київ', 'Солом’янка', 6500, 'Після пар граю в настільні ігри. Маю кота.'],
+  ['daryna', 'Дарина', 21, 'Архітектура', 'Київ', 'Голосіїв', 7500, 'Малюю й збираю кімнатні рослини. Ціную тихі вечори.'],
+  ['oksana', 'Оксана', 20, 'Історія', 'Львів', 'Галицький', 6000, 'Люблю бібліотеки й повільні сніданки.'],
+  ['andrii', 'Андрій', 22, 'Математика', 'Львів', 'Франківський', 5500, 'Готую пасту й вирушаю в гори на вихідних.'],
+  ['kateryna', 'Катерина', 19, 'Соціологія', 'Львів', 'Сихів', 6000, 'Після пар бігаю та дивлюся кіно.'],
+  ['nazar', 'Назар', 21, 'Філологія', 'Київ', 'Оболонь', 5500, 'Вчу мови та збираю книжки.'],
+  ['lia', 'Лія', 18, 'Культурологія', 'Київ', 'Поділ', 7000, 'Граю на клавішах у навушниках і люблю подорожі.'],
+  ['artem', 'Артем', 23, 'Інженерія', 'Харків', 'Шевченківський', 5000, 'Часто майструю, у вихідні граю у футбол.'],
+  ['marta', 'Марта', 20, 'Економіка', 'Харків', 'Київський', 5500, 'Зранку тренуюся, ввечері готую на день уперед.'],
+  ['yurii', 'Юрій', 20, 'Екологія', 'Дніпро', 'Соборний', 5000, 'Вирощую зелень та люблю велопрогулянки.'],
+  ['alina', 'Аліна', 22, 'Біологія', 'Дніпро', 'Центральний', 6000, 'Вдома читаю, а готувати люблю разом.'],
+  ['ihor', 'Ігор', 20, 'Логістика', 'Одеса', 'Приморський', 6500, 'Вчуся у бібліотеці та влаштовую кіновечори.'],
+  ['yaryna', 'Ярина', 19, 'Мистецтвознавство', 'Одеса', 'Київський', 7000, 'Малюю море й інколи запрошую друзів на чай.'],
+  ['bohdan', 'Богдан', 22, 'Філософія', 'Київ', 'Голосіїв', 6000, 'Працюю ввечері й планую справи наперед.'],
+  ['sofiia', 'Софія', 18, 'Право', 'Київ', 'Дарниця', 5500, 'Збираю пазли й дуже люблю ранкові прогулянки.'],
+  ['roman', 'Роман', 23, 'Статистика', 'Львів', 'Личаківський', 6500, 'Люблю тишу й гострі соуси.'],
+  ['mariia', 'Марія', 21, 'Психологія', 'Київ', 'Поділ', 6500, 'Збираю вініл і люблю спокійні вечори.'],
 ]
 
-export const apartments: readonly [Apartment, ...Apartment[]] = [
-  { id: 'near-metro', area: 56, rent: 9000, metroMinutes: 7, furnished: true, tone: 'lime' },
-  { id: 'quiet-home', area: 48, rent: 8500, metroMinutes: 12, furnished: false, tone: 'lavender' },
+const universitiesByCity: Record<string, string> = {
+  Київ: 'Могилянська академія', Львів: 'ЛНУ ім. Івана Франка', Харків: 'ХНУ ім. В. Н. Каразіна',
+  Дніпро: 'ДНУ ім. Олеся Гончара', Одеса: 'ОНУ ім. І. І. Мечникова',
+}
+const avatars = ['coral', 'lavender', 'lime'] as const
+const hobbies = [['Книги', 'Готування'], ['Відеоігри', 'Настільні ігри'], ['Творчість', 'Кіно'], ['Спорт', 'Подорожі'], ['Музика', 'Книги']]
+
+export const students: Student[] = people.map(([id, name, age, major, city, district, budget, bio], index) => ({
+  ...emptyProfile,
+  id, name, major, city, budget, bio, age: String(age), year: String(Math.min(5, age - 17)), targetCity: city,
+  university: universitiesByCity[city], tone: avatars[index % avatars.length], districts: [district],
+  roommates: index === 0 ? 2 : 1 + index % 3, moveIn: index % 4 === 2 ? '2027-02' : '2027-01',
+  interests: hobbies[index % hobbies.length], status: index === 16 ? 'found' : index === 17 ? 'paused' : 'active',
+  verified: true, responds: index % 3 === 0, knockedFirst: index === 2 || index === 6,
+  ideal: ['Домовлятися про побут заздалегідь', 'Підтримувати особистий простір', 'Час від часу проводити час разом'][index % 3],
+  answers: {
+    wake: (index + 2) % 6, sleep: (index + 2) % 6, study: index % 6, evening: index % 6,
+    clean: (index + 1) % 4, dishes: index % 4, cook: index % 4, chores: (index + 1) % 4,
+    sharing: index % 4, guests: (index + 2) % 5, overnight: (index + 1) % 3,
+    smoking: index % 7 === 4 ? 1 : index % 7 === 5 ? 2 : 0,
+    acceptSmoking: index % 7 === 4 ? 1 : index % 7 === 5 ? 2 : 0,
+    pets: index === 1 ? 0 : index % 4 === 3 ? 2 : 1, social: (index + 1) % 4,
+  },
+}))
+
+export const studentById = (id: string) => students.find((student) => student.id === id)
+export const personName = (id: string, profile: StudentProfile) => id === me ? profile.name || 'Ти' : studentById(id)?.name ?? 'Учасник'
+export const personalKey = (id: string) => `person:${id}`
+export const groupKey = (id: string) => `group:${id}`
+
+const groups: Group[] = [
+  { id: 'nashi', name: 'Наші двері', city: 'Львів', districts: ['Галицький', 'Франківський'], budget: 6000, capacity: 4, owner: 'oksana', members: ['oksana', 'andrii', 'kateryna'], seeking: true, description: 'Шукаємо четвертого співмешканця. Любимо порядок, спокійні вечори та настільні ігри.', rules: 'Чергуємо прибирання, гостей узгоджуємо.', wishes: 'Людина зі схожим бюджетом і спокійним ритмом.' },
+  { id: 'podil', name: 'Сусіди з Подолу', city: 'Київ', districts: ['Поділ'], budget: 6500, capacity: 3, owner: 'solomiia', members: ['solomiia', 'lia'], seeking: true, description: 'Шукаємо третю людину. Раз на тиждень влаштовуємо спільну вечерю.', rules: 'Без куріння вдома. Розподіляємо чергування.', wishes: 'Любить готувати або просто спілкуватися за вечерею.' },
+  { id: 'quiet', name: 'Тихі вечори', city: 'Харків', districts: ['Шевченківський'], budget: 5500, capacity: 3, owner: 'marta', members: ['marta', 'artem'], seeking: true, description: 'Нам потрібен третій співмешканець, який поважає тишу ввечері.', rules: 'Після 23:00 дотримуємося тиші.', wishes: 'Заздалегідь узгоджує гостей.' },
+  { id: 'weekend', name: 'Спільна кухня', city: 'Київ', districts: ['Голосіїв'], budget: 6200, capacity: 3, owner: 'bohdan', members: ['bohdan', me], seeking: true, description: 'Знайомимося, узгоджуємо бюджет та спільні правила.', rules: 'Домовляємося про чергування.', wishes: 'Відкрита до домовленостей людина.' },
 ]
 
-export function filterApartments(filter: Filter) {
-  switch (filter) {
-    case 'metro':
-      return apartments.filter((apartment) => apartment.metroMinutes <= housing.metroFilterMinutes)
-    case 'furnished':
-      return apartments.filter((apartment) => apartment.furnished)
-    case 'budget':
-      return apartments.filter((apartment) => apartment.rent <= housing.priceFilterLimit)
-    default:
-      return apartments
+const messages: Record<string, Message[]> = {
+  [personalKey('bohdan')]: [{ id: 'p1', author: 'bohdan', text: 'Привіт! Можемо звірити наші побутові звички?' }],
+  [personalKey('lia')]: [{ id: 'p2', author: 'lia', text: 'Привіт! Чи зручно тобі жити на Подолі?' }],
+  [groupKey('weekend')]: [{ id: 'g1', author: 'bohdan', text: 'Вітаю! Пропоную обговорити наші правила співжиття тут.' }],
+}
+
+export function freshDemo(): DemoState {
+  return {
+    profile: { ...emptyProfile }, step: 0, completed: false, saved: [], skipped: [], outgoing: [],
+    dismissed: [], matches: [], blocked: [], reported: {}, groups: groups.filter(({ id }) => id !== 'weekend'), applications: [], messages: {}, unread: [],
   }
 }
 
-export function findCandidate(id: string | undefined) {
-  return candidates.find((candidate) => candidate.id === id)
+export function sampleDemo(): Partial<DemoState> {
+  return { matches: ['bohdan', 'lia'], groups, messages, unread: [personalKey('bohdan'), groupKey('weekend')] }
 }
 
-export function study(candidate: Candidate) {
-  return `${candidate.subject} · ${candidate.year} курс`
+export const money = (value: number) => `${new Intl.NumberFormat('uk-UA').format(value)} ₴`
+export const study = (student: StudentProfile) => [student.major, student.year && `${student.year} курс`].filter(Boolean).join(' · ')
+
+export function newApplication(groupId: string, studentId: string): Application {
+  return { groupId, studentId, status: 'pending' }
 }
+
+export const isDiscoverable = (profile: StudentProfile) => !profile.hidden && profile.status === 'active'

@@ -1,57 +1,80 @@
-export type Schedule = 'early' | 'late' | 'flexible'
-export type GuestFrequency = 'rare' | 'sometimes' | 'often'
-export type Cleanliness = 1 | 2 | 3 | 4 | 5
 export type Tone = 'lime' | 'lavender' | 'coral'
+export type SearchStatus = 'active' | 'found' | 'paused'
+export type Question = 'wake' | 'sleep' | 'study' | 'evening' | 'clean' | 'dishes' | 'cook' | 'chores' |
+  'sharing' | 'guests' | 'overnight' | 'smoking' | 'acceptSmoking' | 'pets' | 'social'
+export type Criterion = 'sleep' | 'house' | 'guests' | 'smoking' | 'pets' | 'budget' | 'location'
 
-export interface Preferences {
-  schedule: Schedule
-  cleanliness: Cleanliness
-  guests: GuestFrequency
-  smokeFree: boolean
-  catAllowed: boolean
+export interface StudentProfile {
+  name: string
+  age: string
+  university: string
+  major: string
+  year: string
+  city: string
+  tone: Tone
+  answers: Partial<Record<Question, number>>
+  targetCity: string
+  districts: string[]
   budget: number
+  moveIn: string
+  roommates: number
+  joinGroup: boolean
+  priorities: Criterion[]
+  interests: string[]
+  bio: string
+  ideal: string
+  status: SearchStatus
+  hidden: boolean
+  verified: boolean
 }
 
-export interface Candidate {
+export interface Student extends StudentProfile {
+  id: string
+  responds: boolean
+  knockedFirst?: boolean
+}
+
+export interface Group {
   id: string
   name: string
-  withName: string
-  age: number
-  subject: string
-  year: number
-  studentLabel: string
-  tone: Tone
-  schedule: Schedule
-  cleanliness: Cleanliness
-  guests: GuestFrequency
-  smokes: boolean
-  hasCat: boolean
-  acceptsSchedules: readonly Schedule[]
-  preferredCleanliness: Cleanliness
-  preferredGuests: GuestFrequency
-  targetRent: number
-  reciprocates: boolean
-  bio: string
-  interests: readonly string[]
+  description: string
+  city: string
+  districts: string[]
+  budget: number
+  capacity: number
+  rules: string
+  wishes: string
+  owner: string
+  members: string[]
+  seeking: boolean
 }
 
-export interface Apartment {
+export type ApplicationStatus = 'pending' | 'accepted' | 'rejected' | 'canceled'
+export interface Application {
+  groupId: string
+  studentId: string
+  status: ApplicationStatus
+}
+
+export interface Message {
   id: string
-  area: number
-  rent: number
-  metroMinutes: number
-  furnished: boolean
-  tone: Tone
+  author: string
+  text: string
 }
-
-export type Filter = 'all' | 'metro' | 'furnished' | 'budget'
 
 export interface DemoState {
-  preferences: Preferences
-  candidateIndex: number
-  savedIds: string[]
-  knockedIds: string[]
+  profile: StudentProfile
+  step: number
+  completed: boolean
+  saved: string[]
+  skipped: string[]
+  outgoing: string[]
+  dismissed: string[]
   matches: string[]
-  messages: Record<string, string[]>
-  apartmentFilter: Filter
+  blocked: string[]
+  reported: Record<string, string>
+  groups: Group[]
+  applications: Application[]
+  messages: Record<string, Message[]>
+  unread: string[]
 }
