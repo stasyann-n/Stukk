@@ -1,0 +1,47 @@
+:root {
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  color: #173c32;
+  background: #eff5ef;
+  font-synthesis: none;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+.home {
+  display: grid;
+  min-height: 100vh;
+  min-height: 100svh;
+  align-items: center;
+  padding: clamp(1.25rem, 5vw, 4rem);
+}
+
+.home__intro {
+  width: min(100%, 52rem);
+  margin-inline: auto;
+  padding: clamp(1.5rem, 6vw, 4.5rem);
+  border: 1px solid #ceded3;
+  border-radius: 1.5rem;
+  background: #fff;
+}
+
+.home__intro h1 {
+  margin: 0;
+  font-size: clamp(2.25rem, 10vw, 5.5rem);
+  font-weight: 750;
+  line-height: 1.1;
+  letter-spacing: -0.055em;
+}
+
+.home__intro p {
+  max-width: 36ch;
+  margin: 1.25rem 0 0;
+  color: #3a5349;
+  font-size: clamp(1rem, 2.5vw, 1.25rem);
+  line-height: 1.6;
+}

@@ -16,6 +16,18 @@ StudRoom — платформа для пошуку співмешканців �
 ## 🛠 Технології
 React, TypeScript, Vite, CSS
 
+## Локальний запуск
+
+Потрібні Node.js 20.19+ (гілка 20.x) або 22.12+ та npm.
+
+```bash
+npm ci
+npm run dev
+```
+
+Відкрийте адресу, яку покаже Vite (зазвичай `http://localhost:5173`).
+Команда `npm run build` перевіряє типи й створює збірку в `dist/`.
+
 ## 👥 Команда
 - Product Owner
 - Business Analyst
