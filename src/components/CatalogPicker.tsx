@@ -100,13 +100,15 @@ export function CityPicker({ label, value, onChange }: { label: string; value?: 
   </div>
 }
 
-export function DistrictPicker({ city, values, onChange }: { city?: City; values: string[]; onChange: (values: string[]) => void }) {
+export function DistrictPicker({ city, values, onChange, label = 'Бажані райони' }: {
+  city?: City; values: string[]; onChange: (values: string[]) => void; label?: string
+}) {
   const districts = city?.districts ?? []
   const legacy = values.filter((name) => !districts.some((district) => district.name === name))
   const remove = (name: string) => onChange(values.filter((value) => value !== name))
 
   return <fieldset className="tiles district-picker">
-    <legend>Бажані райони</legend>
+    <legend>{label}</legend>
     <div className="item-tags">
       <button type="button" className="chip" aria-pressed={!values.length} onClick={() => onChange([])}>Будь-який район</button>
       {districts.map((district) => <button type="button" className="chip" key={district.id}

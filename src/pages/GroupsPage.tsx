@@ -1,63 +1,19 @@
-import { useState, type FormEvent } from 'react'
+import { useState } from 'react'
 import { FilterBar, Modal, Segments } from '../components/Controls'
 import GroupCard, { GroupAvatars, Seats } from '../components/GroupCard'
 import { BackLink, Wordmark } from '../components/Navigation'
 import { Avatar, FitDetails } from '../components/Student'
 import { getGroupCompatibility } from '../data/compatibility'
 import { me, money, personName, studentById } from '../data/demo'
-import { newId } from '../data/actions'
-import { cityById, findCityByName } from '../data/catalogs'
-import BudgetSlider from '../components/BudgetSlider'
-import { CityPicker, DistrictPicker } from '../components/CatalogPicker'
+import GroupForm from './GroupForm'
+import GroupColorPicker from '../components/GroupColorPicker'
+import { GroupRuleTags } from '../components/GroupRules'
+import { groupColors, type GroupColor } from '../data/groupColors'
+import { visibleRules } from '../data/groupRules'
 import type { ApplicationStatus, DemoState, Group } from '../types/demo'
 
 const tabs = [{ value: 'all', label: 'Каталог' }, { value: 'mine', label: 'Мої групи' }, { value: 'applications', label: 'Мої заявки' }] as const
 const statuses: Record<ApplicationStatus, string> = { pending: 'На розгляді', accepted: 'Прийнято', rejected: 'Відхилено', canceled: 'Скасовано' }
-
-function GroupForm({ group, defaultCityId, onSave }: { group?: Group; defaultCityId?: string; onSave: (group: Group) => void }) {
-  const [cityId, setCityId] = useState(group ? group.cityId ?? findCityByName(group.city)?.id : defaultCityId)
-  const [legacyCity, setLegacyCity] = useState(group?.city ?? '')
-  const city = cityById.get(cityId ?? '')
-  const [budget, setBudget] = useState(group?.budget ?? 0)
-  const [districts, setDistricts] = useState(group?.districts ?? [])
-  const [invalid, setInvalid] = useState(false)
-
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    const fields = new FormData(event.currentTarget)
-    const value = (name: string) => String(fields.get(name) ?? '').trim()
-    if (!value('name') || (!city && !legacyCity) || !value('description') || !value('rules') || !budget) {
-      setInvalid(true)
-      return
-    }
-    onSave({
-      id: group?.id ?? newId(), owner: me, members: group?.members ?? [me], name: value('name'),
-      city: city?.name ?? legacyCity, cityId, districts, description: value('description'), rules: value('rules'), wishes: value('wishes'),
-      budget, capacity: Number(value('capacity')), seeking: fields.has('seeking'),
-    })
-  }
-
-  return <form className="stack group-form" onSubmit={submit}>
-    <label className="field">Назва<input name="name" required defaultValue={group?.name} maxLength={45} /></label>
-    <label className="field">Короткий опис<textarea name="description" required rows={3} defaultValue={group?.description} maxLength={350} /></label>
-    <CityPicker label="Місто групи" value={cityId} onChange={(value) => {
-      setCityId(value?.id)
-      setLegacyCity('')
-      setDistricts([])
-    }} />
-    {!city && legacyCity && <p className="muted">Раніше збережене місто: {legacyCity}</p>}
-    <DistrictPicker city={city} values={districts} onChange={setDistricts} />
-    <BudgetSlider label="Бюджет на одну людину" value={budget} onChange={setBudget} optional={false} />
-    <label className="field">Максимум учасників
-      <input type="number" name="capacity" min={Math.max(2, group?.members.length ?? 0)} max="12" required defaultValue={group?.capacity ?? 3} />
-    </label>
-    <label className="field">Побутові правила<textarea name="rules" required rows={2} defaultValue={group?.rules} maxLength={350} /></label>
-    <label className="field">Кого шукаєте<textarea name="wishes" rows={2} defaultValue={group?.wishes} maxLength={350} /></label>
-    <label className="toggle-field"><input type="checkbox" name="seeking" defaultChecked={group?.seeking ?? true} />Шукаємо учасників</label>
-    {invalid && <p role="alert" className="conflict">Заповни назву, місто, бюджет, опис і побутові правила.</p>}
-    <button type="submit" className="button button--primary">{group ? 'Зберегти зміни' : 'Створити групу'}</button>
-  </form>
-}
 
 export default function GroupsPage({ state, onSave }: { state: DemoState; onSave: (group: Group) => void }) {
   const [tab, setTab] = useState<typeof tabs[number]['value']>('all')
@@ -85,17 +41,20 @@ export default function GroupsPage({ state, onSave }: { state: DemoState; onSave
       <div className="card-list">{list.map((group) => <GroupCard key={group.id} group={group} profile={state.profile} />)}</div>
     </>}
     {create && <Modal title="Створити групу" onClose={() => setCreate(false)}>
-      <GroupForm defaultCityId={state.profile.targetCityId} onSave={onSave} />
+      <GroupForm onSave={onSave} />
     </Modal>}
   </main>
 }
 
-export function GroupPage({ state, group, onSave, onApply, onDecide, onRemove }: {
+export function GroupPage({ state, group, onSave, onApply, onDecide, onRemove, onLeave, promptColor, onColor }: {
   state: DemoState; group: Group; onSave: (group: Group) => void; onApply: () => void;
   onDecide: (id: string, status: 'accepted' | 'rejected' | 'canceled') => void; onRemove: (id: string) => void
+  onLeave: () => void; promptColor: boolean; onColor: (color?: GroupColor) => void
 }) {
   const [edit, setEdit] = useState(false)
   const [remove, setRemove] = useState<string | null>(null)
+  const [leave, setLeave] = useState(false)
+  const [editColor, setEditColor] = useState(false)
   const owner = group.owner === me
   const member = group.members.includes(me)
   const full = group.members.length >= group.capacity
@@ -110,10 +69,14 @@ export function GroupPage({ state, group, onSave, onApply, onDecide, onRemove }:
       <p className="muted">{[group.city, ...group.districts].join(' · ')}</p>
       <div className="item-tags"><span className="tag"><Seats group={group} /></span><span className="tag">{money(group.budget)} / особу</span>
         <span className="tag">{group.seeking && !full ? 'Шукає учасників' : full ? 'Усі місця зайнято' : 'Пошук призупинено'}</span></div>
-      <p>{group.description}</p>
+      {group.description && <p>{group.description}</p>}
     </section>
     {member && <a href={`#chat/group/${group.id}`} className="button button--primary">Відкрити груповий чат</a>}
     {owner && <button type="button" className="button button--secondary" onClick={() => setEdit(true)}>Редагувати групу</button>}
+    {member && <section className="panel group-color-settings">
+      <div><h2>Твій колір у групі</h2><p className="muted">{group.memberColors[me] ? groupColors[group.memberColors[me]].name : 'Ще не вибрано'}</p></div>
+      <button type="button" className="chip" onClick={() => setEditColor(true)}>{group.memberColors[me] ? 'Змінити колір' : 'Обрати колір'}</button>
+    </section>}
     {myApplication && <section className="panel stack">
       <h2>Моя заявка · {statuses[myApplication.status]}</h2>
       {myApplication.status === 'pending' && <div className="item-tags">
@@ -123,18 +86,25 @@ export function GroupPage({ state, group, onSave, onApply, onDecide, onRemove }:
     </section>}
     {!member && group.seeking && !full && myApplication?.status !== 'pending' &&
       <button type="button" className="button button--primary" onClick={onApply}>Подати заявку</button>}
-    <section className="panel"><h2>Побутові правила</h2><p>{group.rules}</p>
-      {group.wishes && <><h2>Кого шукають</h2><p>{group.wishes}</p></>}
-    </section>
+    {visibleRules(group.rules).length > 0 && <section className="panel">
+      <h2>Побутові правила</h2><GroupRuleTags rules={group.rules} />
+    </section>}
+    {group.wishes && <section className="panel"><h2>Побажання групи</h2><p>{group.wishes}</p></section>}
     {!member && <FitDetails fit={getGroupCompatibility(state.profile, group)} />}
     <section className="panel stack">
       <h2>Учасники</h2>
       {group.members.map((id) => {
         const student = studentById(id)
-        return <div className="panel-heading" key={id}>
+        const color = group.memberColors[id]
+        const profile = id === me ? state.profile : student
+        const identity = <>{profile && <Avatar profile={profile} accent={color} />}
+          <span><strong>{personName(id, state.profile)}{id === me && ' (ти)'}</strong>
+            {color && <span className="group-member__color muted">{groupColors[color].name}</span>}
+          </span></>
+        return <div className="panel-heading group-member" key={id}>
           {student && !state.blocked.includes(id)
-            ? <a className="name-link" href={`#student/${id}/group/${group.id}`}><Avatar profile={student} /><strong>{student.name}</strong></a>
-            : <span>{personName(id, state.profile)}{id === me && ' (ти)'}</span>}
+            ? <a className="name-link" href={`#student/${id}/group/${group.id}`}>{identity}</a>
+            : <span className="name-link">{identity}</span>}
           {id === group.owner && <span className="tag">Адміністратор</span>}
           {owner && id !== me && <button type="button" className="chip danger" onClick={() => setRemove(id)}>Видалити</button>}
         </div>
@@ -150,6 +120,17 @@ export function GroupPage({ state, group, onSave, onApply, onDecide, onRemove }:
         </div> : <span className="tag">{statuses[item.status]}</span>}
       </article>)}
     </section>}
+    {member && !owner && <button type="button" className="chip danger" onClick={() => setLeave(true)}>Вийти з групи</button>}
+    {member && (promptColor || editColor) && <GroupColorPicker colors={group.memberColors} memberId={me} profile={state.profile}
+      welcome={promptColor} onClose={() => setEditColor(false)} onSave={(color) => {
+        onColor(color)
+        setEditColor(false)
+      }} />}
+    {leave && <Modal title="Вийти з групи?" onClose={() => setLeave(false)}>
+      <p>Твій колір звільниться, а доступ до групового чату закриється.</p>
+      <div className="dialog-actions"><button type="button" className="button button--secondary" onClick={() => setLeave(false)}>Скасувати</button>
+        <button type="button" className="button button--primary" onClick={() => { onLeave(); setLeave(false) }}>Вийти</button></div>
+    </Modal>}
     {edit && <Modal title="Налаштування групи" onClose={() => setEdit(false)}>
       <GroupForm group={group} onSave={(next) => { onSave(next); setEdit(false) }} />
     </Modal>}

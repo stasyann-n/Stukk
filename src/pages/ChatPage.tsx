@@ -80,7 +80,7 @@ export default function ChatPage({ state, student, group, threadKey, onSend, onR
         <strong>{student ? 'Двері відчинено' : 'Групові двері відчинено'}</strong>
         <p>{student ? 'Ви постукали одне одному. Час познайомитися!' : 'Обговорюйте звички й домовленості з учасниками групи.'}</p>
       </div></div>
-      {messages.map((message) => <MessageBubble key={message.id} message={message} group={Boolean(group)} profile={state.profile} />)}
+      {messages.map((message) => <MessageBubble key={message.id} message={message} group={group} profile={state.profile} />)}
     </div>
     <div className="chat__suggestions" aria-label="Питання для знайомства">
       {suggestionsLabels.map((label, index) => <button type="button" className="chip" key={label}

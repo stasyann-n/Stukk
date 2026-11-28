@@ -1,16 +1,13 @@
 import { useRef, type PointerEvent } from 'react'
 import { CandidateDoor } from './Illustrations'
+import AvatarPreview from './AvatarPreview'
 import Icon from './Icon'
 import { getCompatibility } from '../data/compatibility'
 import { money, study } from '../data/demo'
 import { criteria, household, living, rhythm, statuses, type Prompt } from '../data/questions'
 import type { Student, StudentProfile } from '../types/demo'
 
-const avatarTone = (profile: StudentProfile) => profile.avatar?.tone ?? ('id' in profile ? profile.tone : 'lavender')
-
-export function Avatar({ profile }: { profile: StudentProfile }) {
-  return <span className={`avatar tone-${avatarTone(profile)}`} aria-hidden="true">{profile.name.trim().slice(0, 1) || 'С'}</span>
-}
+export { default as Avatar } from './AvatarPreview'
 
 export function Score({ fit }: { fit: ReturnType<typeof getCompatibility> }) {
   return <span className={`fit-label ${fit.blocking ? 'fit-label--conflict' : ''}`}>
@@ -64,7 +61,7 @@ export function ProfileFacts({ profile }: { profile: StudentProfile }) {
 
 export function ProfileIntro({ profile }: { profile: StudentProfile }) {
   return <section className="profile-identity">
-    <CandidateDoor tone={avatarTone(profile)} small />
+    <AvatarPreview profile={profile} portrait />
     <div><h1>{profile.name || 'Твій профіль'}{profile.age && `, ${profile.age}`}</h1>
       <p>{[profile.university, study(profile), profile.city].filter(Boolean).join(' · ')}</p>
       <div className="item-tags"><span className="tag">{statuses[profile.status]}</span>
@@ -78,7 +75,7 @@ export function StudentRow({ student, fit, href, saved, onSave }: {
   student: Student; fit: ReturnType<typeof getCompatibility>; href: string; saved: boolean; onSave: () => void
 }) {
   return <article className="student-row panel">
-    <a href={href}><Avatar profile={student} /><div><h2>{student.name}, {student.age}</h2><p className="muted">{student.city} · {study(student)}</p><Score fit={fit} /></div></a>
+    <a href={href}><AvatarPreview profile={student} /><div><h2>{student.name}, {student.age}</h2><p className="muted">{student.city} · {study(student)}</p><Score fit={fit} /></div></a>
     <button type="button" className="icon-button bookmark" aria-pressed={saved} aria-label={`Зберегти профіль: ${student.name}`} onClick={onSave}><Icon name="bookmark" /></button>
   </article>
 }

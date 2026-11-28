@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { BottomNav } from './components/Navigation'
-import { add, applyToGroup, decideApplication, knock, newId, removeMember, toggle, upsertGroup } from './data/actions'
+import { add, applyToGroup, decideApplication, knock, leaveGroup, newId, removeMember, setGroupColor, toggle, upsertGroup } from './data/actions'
 import { demoProfile, freshDemo, groupKey, me, personalKey, sampleDemo, studentById } from './data/demo'
 import { readDemo, saveDemo } from './data/storage'
 import ChatPage, { ChatsPage } from './pages/ChatPage'
@@ -17,6 +17,7 @@ const go = (route: string) => { window.location.hash = route }
 export default function App() {
   const [route, setRoute] = useState(readRoute)
   const [state, setState] = useState(readDemo)
+  const [colorPromptId, setColorPromptId] = useState<string>()
   const [page, id, section, parent] = route.split('/')
   const { profile } = state
 
@@ -57,6 +58,8 @@ export default function App() {
   }
 
   function onSaveGroup(group: Group) {
+    if (upsertGroup(state, group) === state) return
+    if (!state.groups.some(({ id }) => id === group.id)) setColorPromptId(group.id)
     setState((current) => upsertGroup(current, group))
     go(`groups/${group.id}`)
   }
@@ -113,8 +116,19 @@ export default function App() {
         active = 'groups'
         content = group ? <GroupPage key={group.id} state={state} group={group} onSave={onSaveGroup}
           onApply={() => setState((current) => applyToGroup(current, group.id))}
-          onDecide={(studentId, decision) => setState((current) => decideApplication(current, group.id, studentId, decision))}
-          onRemove={(studentId) => setState((current) => removeMember(current, group.id, studentId))} />
+          onDecide={(studentId, decision) => {
+            if (studentId === me && decision === 'accepted' && decideApplication(state, group.id, studentId, decision) !== state) {
+              setColorPromptId(group.id)
+            }
+            setState((current) => decideApplication(current, group.id, studentId, decision))
+          }}
+          onRemove={(studentId) => setState((current) => removeMember(current, group.id, studentId))}
+          onLeave={() => setState((current) => leaveGroup(current, group.id))}
+          promptColor={colorPromptId === group.id}
+          onColor={(color) => {
+            setState((current) => setGroupColor(current, group.id, color))
+            setColorPromptId(undefined)
+          }} />
           : <GroupsPage state={state} onSave={onSaveGroup} />
         break
       }
@@ -136,7 +150,7 @@ export default function App() {
         active = 'me'
         content = <OwnProfilePage state={state} onChange={changeProfile} onVerify={() => changeProfile({ verified: true })}
           onUnblock={(studentId) => setState((current) => ({ ...current, blocked: current.blocked.filter((item) => item !== studentId) }))}
-          onReset={() => { setState(freshDemo()); go('home') }} />
+          onReset={() => { setState(freshDemo()); setColorPromptId(undefined); go('home') }} />
         break
       default:
         content = <HomePage hasProfile={state.completed} hasDraft={Boolean(profile.name || profile.age || state.step)} onDemo={openDemo} />

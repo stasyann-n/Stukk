@@ -1,9 +1,8 @@
 import { useId } from 'react'
+import { budgetRange } from '../data/budget'
 import { money } from '../data/demo'
 
-const minimum = 4000
-const maximum = 25000
-const step = 500
+const { minimum, maximum, step } = budgetRange
 
 export default function BudgetSlider({ label, value, onChange, optional = true }: {
   label: string; value: number; onChange: (value: number) => void; optional?: boolean

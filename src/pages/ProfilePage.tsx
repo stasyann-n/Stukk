@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Modal } from '../components/Controls'
+import AvatarEditor from '../components/AvatarEditor'
 import Icon from '../components/Icon'
 import { BackLink, Wordmark } from '../components/Navigation'
 import { FitDetails, ProfileFacts, ProfileIntro } from '../components/Student'
@@ -13,13 +14,16 @@ export function OwnProfilePage({ state, onChange, onVerify, onUnblock, onReset }
   onUnblock: (id: string) => void; onReset: () => void
 }) {
   const [reset, setReset] = useState(false)
+  const [editAvatar, setEditAvatar] = useState(false)
   const [visibility, setVisibility] = useState(false)
   const { profile } = state
 
   return <main className="screen detail-page stack">
     <Wordmark />
     <ProfileIntro profile={profile} />
-    {!profile.avatar && <p className="avatar-reminder muted"><span aria-hidden="true" />Створи свій аватар</p>}
+    <button type="button" className="chip avatar-reminder" onClick={() => setEditAvatar(true)}>
+      {!profile.avatar && <span aria-hidden="true" />}{profile.avatar ? 'Редагувати аватар' : 'Створи свій аватар'}
+    </button>
     {profile.bio && <p>{profile.bio}</p>}
     <a className="button button--primary" href={state.completed ? '#rules/edit' : '#rules'}>{state.completed ? 'Редагувати анкету' : 'Продовжити анкету'}</a>
     <section className="panel stack">
@@ -41,6 +45,10 @@ export function OwnProfilePage({ state, onChange, onVerify, onUnblock, onReset }
       <button type="button" className="chip danger" onClick={() => setReset(true)}>Скинути демонстраційні дані</button>
     </section>
     <ProfileFacts profile={profile} />
+    {editAvatar && <AvatarEditor avatar={profile.avatar} onClose={() => setEditAvatar(false)} onSave={(avatar) => {
+      onChange({ avatar })
+      setEditAvatar(false)
+    }} />}
     {visibility && <Modal title="Видимість профілю" onClose={() => setVisibility(false)}>
       {profile.hidden ? <p>Твій профіль приховано з пошуку.</p> :
         !isDiscoverable(profile) ? <p>Твій профіль доступний у каталозі. Рекомендації показують активних студентів.</p> :

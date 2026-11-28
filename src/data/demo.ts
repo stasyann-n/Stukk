@@ -1,3 +1,5 @@
+import { normalizeMemberColors } from './groupColors'
+import { migrateRules } from './groupRules'
 import { findCityByName, officialDistricts, universityById } from './catalogs'
 import type { Application, DemoState, Group, Message, Student, StudentProfile } from '../types/demo'
 
@@ -76,7 +78,7 @@ export const personName = (id: string, profile: StudentProfile) => id === me ? p
 export const personalKey = (id: string) => `person:${id}`
 export const groupKey = (id: string) => `group:${id}`
 
-const groupSeeds: Group[] = [
+const groupSeeds: (Omit<Group, 'rules' | 'memberColors'> & { rules: string })[] = [
   { id: 'nashi', name: 'Наші двері', city: 'Львів', districts: ['Галицький', 'Франківський'], budget: 6000, capacity: 4, owner: 'oksana', members: ['oksana', 'andrii', 'kateryna'], seeking: true, description: 'Шукаємо четвертого співмешканця. Любимо порядок, спокійні вечори та настільні ігри.', rules: 'Чергуємо прибирання, гостей узгоджуємо.', wishes: 'Людина зі схожим бюджетом і спокійним ритмом.' },
   { id: 'podil', name: 'Сусіди з Подолу', city: 'Київ', districts: ['Поділ'], budget: 6500, capacity: 3, owner: 'solomiia', members: ['solomiia', 'lia'], seeking: true, description: 'Шукаємо третю людину. Раз на тиждень влаштовуємо спільну вечерю.', rules: 'Без куріння вдома. Розподіляємо чергування.', wishes: 'Любить готувати або просто спілкуватися за вечерею.' },
   { id: 'quiet', name: 'Тихі вечори', city: 'Харків', districts: ['Шевченківський'], budget: 5500, capacity: 3, owner: 'marta', members: ['marta', 'artem'], seeking: true, description: 'Нам потрібен третій співмешканець, який поважає тишу ввечері.', rules: 'Після 23:00 дотримуємося тиші.', wishes: 'Заздалегідь узгоджує гостей.' },
@@ -85,7 +87,10 @@ const groupSeeds: Group[] = [
 
 const groups = groupSeeds.map((group) => {
   const city = findCityByName(group.city)
-  return { ...group, cityId: city?.id, districts: officialDistricts(city, group.districts) }
+  return {
+    ...group, cityId: city?.id, districts: officialDistricts(city, group.districts),
+    rules: migrateRules(group.rules), memberColors: normalizeMemberColors(group.id, group.members),
+  }
 })
 
 const messages: Record<string, Message[]> = {

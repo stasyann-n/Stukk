@@ -1,3 +1,6 @@
+import { migrateAvatar } from './avatar'
+import { normalizeMemberColors } from './groupColors'
+import { migrateRules } from './groupRules'
 import { cityById, findCityByName, findLegacyUniversity, officialDistricts, universityById } from './catalogs'
 import type { DemoState, StudentProfile } from '../types/demo'
 import { freshDemo, personalKey, studentById } from './demo'
@@ -12,6 +15,7 @@ function migrateProfile(saved: StudentProfile & { joinGroup?: boolean }): Studen
   const city = cityById.get(profile.targetCityId ?? '') ?? findCityByName(profile.targetCity)
   return {
     ...profile,
+    avatar: migrateAvatar(profile.avatar),
     universityId: university?.id ?? profile.universityId,
     university: university?.name ?? profile.university,
     city: university?.city ?? profile.city,
@@ -33,7 +37,10 @@ export function readDemo(): DemoState {
         profile: migrateProfile({ ...defaults.profile, ...parsed.profile }),
         groups: parsed.groups.map((group) => {
           const city = cityById.get(group.cityId ?? '') ?? findCityByName(group.city)
-          return { ...group, cityId: city?.id ?? group.cityId, districts: officialDistricts(city, group.districts) }
+          return {
+            ...group, cityId: city?.id ?? group.cityId, districts: officialDistricts(city, group.districts),
+            rules: migrateRules(group.rules), memberColors: normalizeMemberColors(group.id, group.members, group.memberColors),
+          }
         }),
       }
     }

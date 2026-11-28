@@ -1,9 +1,8 @@
-export type Tone = 'lime' | 'lavender' | 'coral'
-export interface CustomAvatar {
-  version: 1
-  tone: Tone
-}
+import type { CustomAvatar } from '../data/avatar'
+import type { MemberColors } from '../data/groupColors'
+import type { GroupRules } from '../data/groupRules'
 
+export type Tone = 'lime' | 'lavender' | 'coral'
 export type SearchStatus = 'active' | 'found' | 'paused'
 export type Question = 'wake' | 'sleep' | 'study' | 'evening' | 'clean' | 'dishes' | 'cook' | 'chores' |
   'sharing' | 'guests' | 'overnight' | 'smoking' | 'acceptSmoking' | 'pets' | 'social'
@@ -50,10 +49,11 @@ export interface Group {
   districts: string[]
   budget: number
   capacity: number
-  rules: string
-  wishes: string
+  rules: GroupRules
+  wishes?: string
   owner: string
   members: string[]
+  memberColors: MemberColors
   seeking: boolean
 }
 
