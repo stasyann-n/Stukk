@@ -143,5 +143,5 @@ export default function App() {
     }
   }
 
-  return <div className="app">{content}{active && <BottomNav active={active} />}</div>
+  return <div className="app">{content}{active && <BottomNav active={active} avatarReminder={!profile.avatar} />}</div>
 }

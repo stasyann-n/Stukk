@@ -1,4 +1,4 @@
-import type { Criterion, Question, SearchStatus, Tone } from '../types/demo'
+import type { Criterion, Question, SearchStatus } from '../types/demo'
 
 export interface Prompt {
   key: Question
@@ -45,17 +45,4 @@ export const statuses: Record<SearchStatus, string> = {
   active: 'Активно шукаю',
   found: 'Уже знайшов співмешканців',
   paused: 'Тимчасово не шукаю',
-}
-
-export const tones: Record<Tone, string> = { lavender: 'Лавандовий', coral: 'Кораловий', lime: 'Лаймовий' }
-
-export const cities = ['Київ', 'Львів', 'Харків', 'Дніпро', 'Одеса', 'Івано-Франківськ']
-export const universities = ['Могилянська академія', 'КПІ ім. Ігоря Сікорського', 'КНУ ім. Тараса Шевченка', 'Львівська політехніка', 'ЛНУ ім. Івана Франка', 'ХНУ ім. В. Н. Каразіна', 'ДНУ ім. Олеся Гончара', 'ОНУ ім. І. І. Мечникова']
-
-export const districtsByCity: Record<string, string[]> = {
-  Київ: ['Поділ', 'Оболонь', 'Голосіїв', 'Солом’янка', 'Дарниця'],
-  Львів: ['Франківський', 'Галицький', 'Сихів', 'Личаківський'],
-  Харків: ['Шевченківський', 'Київський', 'Салтівський'],
-  Дніпро: ['Центральний', 'Соборний', 'Шевченківський'],
-  Одеса: ['Приморський', 'Київський', 'Пересипський'],
 }

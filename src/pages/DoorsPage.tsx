@@ -4,8 +4,9 @@ import { Wordmark } from '../components/Navigation'
 import { Avatar, StudentCard, StudentRow } from '../components/Student'
 import { getCompatibility } from '../data/compatibility'
 import { isDiscoverable, students } from '../data/demo'
-import { cities } from '../data/questions'
 import type { DemoState } from '../types/demo'
+
+const cities = [...new Set(students.map((student) => student.targetCity))].sort((a, b) => a.localeCompare(b, 'uk'))
 
 const tabs = [
   { value: 'recommended', label: 'Рекомендовані' }, { value: 'catalog', label: 'Каталог' }, { value: 'saved', label: 'Збережені' },

@@ -19,6 +19,7 @@ export function OwnProfilePage({ state, onChange, onVerify, onUnblock, onReset }
   return <main className="screen detail-page stack">
     <Wordmark />
     <ProfileIntro profile={profile} />
+    {!profile.avatar && <p className="avatar-reminder muted"><span aria-hidden="true" />Створи свій аватар</p>}
     {profile.bio && <p>{profile.bio}</p>}
     <a className="button button--primary" href={state.completed ? '#rules/edit' : '#rules'}>{state.completed ? 'Редагувати анкету' : 'Продовжити анкету'}</a>
     <section className="panel stack">

@@ -63,16 +63,6 @@ export function Modal({ title, children, onClose }: { title: string; children: R
   )
 }
 
-export function SearchField({ label, value, choices, onChange, maxLength = 90 }: {
-  label: string; value: string; choices: readonly string[]; onChange: (value: string) => void; maxLength?: number
-}) {
-  const listId = useId()
-  return <label className="field">{label}
-    <input list={listId} value={value} maxLength={maxLength} onChange={(event) => onChange(event.target.value)} />
-    <datalist id={listId}>{choices.map((choice) => <option key={choice} value={choice} />)}</datalist>
-  </label>
-}
-
 export function FilterBar({ queryLabel, placeholder, cityLabel, choices, query, city, onQuery, onCity, children }: {
   queryLabel: string; placeholder: string; cityLabel: string; choices: readonly string[]; query: string; city: string;
   onQuery: (query: string) => void; onCity: (city: string) => void; children?: ReactNode

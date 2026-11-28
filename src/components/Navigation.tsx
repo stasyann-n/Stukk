@@ -25,12 +25,15 @@ const tabs: ReadonlyArray<{ id: string; href: string; label: string; icon: IconN
   { id: 'me', href: '#me', label: 'Профіль', icon: 'person' },
 ]
 
-export function BottomNav({ active }: { active: string }) {
+export function BottomNav({ active, avatarReminder }: { active: string; avatarReminder: boolean }) {
   return (
     <nav aria-label="Основна навігація" className="bottom-nav">
       {tabs.map(({ id, href, label, icon }) => (
-        <a key={id} href={href} aria-current={active === id ? 'page' : undefined}>
-          <span className="bottom-nav__icon"><Icon name={icon} /></span>
+        <a key={id} href={href} aria-current={active === id ? 'page' : undefined}
+          aria-description={id === 'me' && avatarReminder ? 'Створи свій аватар' : undefined}>
+          <span className="bottom-nav__icon"><Icon name={icon} />
+            {id === 'me' && avatarReminder && <span className="avatar-dot" aria-hidden="true" />}
+          </span>
           <span>{label}</span>
         </a>
       ))}

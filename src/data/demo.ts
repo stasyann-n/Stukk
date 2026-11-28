@@ -1,17 +1,21 @@
+import { findCityByName, officialDistricts, universityById } from './catalogs'
 import type { Application, DemoState, Group, Message, Student, StudentProfile } from '../types/demo'
 
 export const me = 'me'
 
 export const emptyProfile: StudentProfile = {
   name: '', age: '', university: '', major: '', year: '', city: '', tone: 'lavender', answers: {},
-  targetCity: '', districts: [], budget: 0, moveIn: '', roommates: 0, joinGroup: true, priorities: [],
+  targetCity: '', districts: [], budget: 0, moveIn: '', roommates: 0, priorities: [],
   interests: [], bio: '', ideal: '', status: 'active', hidden: false, verified: false,
 }
 
+const kpi = universityById.get('174')!
+const kyiv = findCityByName('Київ')!
+
 export const demoProfile: StudentProfile = {
   ...emptyProfile,
-  name: 'Марко', age: '20', university: 'КПІ ім. Ігоря Сікорського', major: 'Дизайн', city: 'Київ', year: '3',
-  tone: 'lime', targetCity: 'Київ', districts: ['Поділ', 'Голосіїв'], budget: 6500, roommates: 2,
+  name: 'Марко', age: '20', university: kpi.name, universityId: kpi.id, major: 'Дизайн', city: 'Київ', year: '3',
+  tone: 'lime', targetCity: kyiv.name, targetCityId: kyiv.id, districts: ['Подільський', 'Голосіївський'], budget: 6500, roommates: 2,
   answers: { wake: 2, sleep: 2, clean: 1, dishes: 0, chores: 1, guests: 2, overnight: 1, smoking: 0, acceptSmoking: 0, pets: 1, social: 1 },
   interests: ['Творчість', 'Готування'],
   bio: 'Вчуся на дизайні, у вихідні готую сніданки й гуляю містом.',
@@ -42,8 +46,7 @@ const people: Seed[] = [
 ]
 
 const universitiesByCity: Record<string, string> = {
-  Київ: 'Могилянська академія', Львів: 'ЛНУ ім. Івана Франка', Харків: 'ХНУ ім. В. Н. Каразіна',
-  Дніпро: 'ДНУ ім. Олеся Гончара', Одеса: 'ОНУ ім. І. І. Мечникова',
+  Київ: '79', Львів: '282', Харків: '62', Дніпро: '111', Одеса: '28',
 }
 const avatars = ['coral', 'lavender', 'lime'] as const
 const hobbies = [['Книги', 'Готування'], ['Відеоігри', 'Настільні ігри'], ['Творчість', 'Кіно'], ['Спорт', 'Подорожі'], ['Музика', 'Книги']]
@@ -51,7 +54,9 @@ const hobbies = [['Книги', 'Готування'], ['Відеоігри', '�
 export const students: Student[] = people.map(([id, name, age, major, city, district, budget, bio], index) => ({
   ...emptyProfile,
   id, name, major, city, budget, bio, age: String(age), year: String(Math.min(5, age - 17)), targetCity: city,
-  university: universitiesByCity[city], tone: avatars[index % avatars.length], districts: [district],
+  university: universityById.get(universitiesByCity[city])?.name ?? '',
+  universityId: universitiesByCity[city], targetCityId: findCityByName(city)?.id, tone: avatars[index % avatars.length],
+  districts: officialDistricts(findCityByName(city), [district]),
   roommates: index === 0 ? 2 : 1 + index % 3, moveIn: index % 4 === 2 ? '2027-02' : '2027-01',
   interests: hobbies[index % hobbies.length], status: index === 16 ? 'found' : index === 17 ? 'paused' : 'active',
   verified: true, responds: index % 3 === 0, knockedFirst: index === 2 || index === 6,
@@ -71,12 +76,17 @@ export const personName = (id: string, profile: StudentProfile) => id === me ? p
 export const personalKey = (id: string) => `person:${id}`
 export const groupKey = (id: string) => `group:${id}`
 
-const groups: Group[] = [
+const groupSeeds: Group[] = [
   { id: 'nashi', name: 'Наші двері', city: 'Львів', districts: ['Галицький', 'Франківський'], budget: 6000, capacity: 4, owner: 'oksana', members: ['oksana', 'andrii', 'kateryna'], seeking: true, description: 'Шукаємо четвертого співмешканця. Любимо порядок, спокійні вечори та настільні ігри.', rules: 'Чергуємо прибирання, гостей узгоджуємо.', wishes: 'Людина зі схожим бюджетом і спокійним ритмом.' },
   { id: 'podil', name: 'Сусіди з Подолу', city: 'Київ', districts: ['Поділ'], budget: 6500, capacity: 3, owner: 'solomiia', members: ['solomiia', 'lia'], seeking: true, description: 'Шукаємо третю людину. Раз на тиждень влаштовуємо спільну вечерю.', rules: 'Без куріння вдома. Розподіляємо чергування.', wishes: 'Любить готувати або просто спілкуватися за вечерею.' },
   { id: 'quiet', name: 'Тихі вечори', city: 'Харків', districts: ['Шевченківський'], budget: 5500, capacity: 3, owner: 'marta', members: ['marta', 'artem'], seeking: true, description: 'Нам потрібен третій співмешканець, який поважає тишу ввечері.', rules: 'Після 23:00 дотримуємося тиші.', wishes: 'Заздалегідь узгоджує гостей.' },
   { id: 'weekend', name: 'Спільна кухня', city: 'Київ', districts: ['Голосіїв'], budget: 6200, capacity: 3, owner: 'bohdan', members: ['bohdan', me], seeking: true, description: 'Знайомимося, узгоджуємо бюджет та спільні правила.', rules: 'Домовляємося про чергування.', wishes: 'Відкрита до домовленостей людина.' },
 ]
+
+const groups = groupSeeds.map((group) => {
+  const city = findCityByName(group.city)
+  return { ...group, cityId: city?.id, districts: officialDistricts(city, group.districts) }
+})
 
 const messages: Record<string, Message[]> = {
   [personalKey('bohdan')]: [{ id: 'p1', author: 'bohdan', text: 'Привіт! Можемо звірити наші побутові звички?' }],

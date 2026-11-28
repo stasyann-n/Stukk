@@ -1,4 +1,9 @@
 export type Tone = 'lime' | 'lavender' | 'coral'
+export interface CustomAvatar {
+  version: 1
+  tone: Tone
+}
+
 export type SearchStatus = 'active' | 'found' | 'paused'
 export type Question = 'wake' | 'sleep' | 'study' | 'evening' | 'clean' | 'dishes' | 'cook' | 'chores' |
   'sharing' | 'guests' | 'overnight' | 'smoking' | 'acceptSmoking' | 'pets' | 'social'
@@ -8,17 +13,19 @@ export interface StudentProfile {
   name: string
   age: string
   university: string
+  universityId?: string
   major: string
   year: string
   city: string
   tone: Tone
+  avatar?: CustomAvatar
   answers: Partial<Record<Question, number>>
   targetCity: string
+  targetCityId?: string
   districts: string[]
   budget: number
   moveIn: string
   roommates: number
-  joinGroup: boolean
   priorities: Criterion[]
   interests: string[]
   bio: string
@@ -39,6 +46,7 @@ export interface Group {
   name: string
   description: string
   city: string
+  cityId?: string
   districts: string[]
   budget: number
   capacity: number

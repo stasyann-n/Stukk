@@ -1,20 +1,24 @@
 import { useState, type FormEvent } from 'react'
-import { FilterBar, Modal, SearchField, Segments } from '../components/Controls'
+import { FilterBar, Modal, Segments } from '../components/Controls'
 import GroupCard, { GroupAvatars, Seats } from '../components/GroupCard'
 import { BackLink, Wordmark } from '../components/Navigation'
 import { Avatar, FitDetails } from '../components/Student'
 import { getGroupCompatibility } from '../data/compatibility'
 import { me, money, personName, studentById } from '../data/demo'
 import { newId } from '../data/actions'
-import { cities } from '../data/questions'
+import { cityById, findCityByName } from '../data/catalogs'
+import BudgetSlider from '../components/BudgetSlider'
+import { CityPicker, DistrictPicker } from '../components/CatalogPicker'
 import type { ApplicationStatus, DemoState, Group } from '../types/demo'
-import { Districts } from './RulesPage'
 
 const tabs = [{ value: 'all', label: 'Каталог' }, { value: 'mine', label: 'Мої групи' }, { value: 'applications', label: 'Мої заявки' }] as const
 const statuses: Record<ApplicationStatus, string> = { pending: 'На розгляді', accepted: 'Прийнято', rejected: 'Відхилено', canceled: 'Скасовано' }
 
-function GroupForm({ group, defaultCity, onSave }: { group?: Group; defaultCity: string; onSave: (group: Group) => void }) {
-  const [city, setCity] = useState(group?.city ?? defaultCity)
+function GroupForm({ group, defaultCityId, onSave }: { group?: Group; defaultCityId?: string; onSave: (group: Group) => void }) {
+  const [cityId, setCityId] = useState(group ? group.cityId ?? findCityByName(group.city)?.id : defaultCityId)
+  const [legacyCity, setLegacyCity] = useState(group?.city ?? '')
+  const city = cityById.get(cityId ?? '')
+  const [budget, setBudget] = useState(group?.budget ?? 0)
   const [districts, setDistricts] = useState(group?.districts ?? [])
   const [invalid, setInvalid] = useState(false)
 
@@ -22,34 +26,35 @@ function GroupForm({ group, defaultCity, onSave }: { group?: Group; defaultCity:
     event.preventDefault()
     const fields = new FormData(event.currentTarget)
     const value = (name: string) => String(fields.get(name) ?? '').trim()
-    if (!value('name') || !city.trim() || !value('description') || !value('rules')) {
+    if (!value('name') || (!city && !legacyCity) || !value('description') || !value('rules') || !budget) {
       setInvalid(true)
       return
     }
     onSave({
       id: group?.id ?? newId(), owner: me, members: group?.members ?? [me], name: value('name'),
-      city: city.trim(), districts, description: value('description'), rules: value('rules'), wishes: value('wishes'),
-      budget: Number(value('budget')), capacity: Number(value('capacity')), seeking: fields.has('seeking'),
+      city: city?.name ?? legacyCity, cityId, districts, description: value('description'), rules: value('rules'), wishes: value('wishes'),
+      budget, capacity: Number(value('capacity')), seeking: fields.has('seeking'),
     })
   }
 
   return <form className="stack group-form" onSubmit={submit}>
     <label className="field">Назва<input name="name" required defaultValue={group?.name} maxLength={45} /></label>
     <label className="field">Короткий опис<textarea name="description" required rows={3} defaultValue={group?.description} maxLength={350} /></label>
-    <SearchField label="Місто групи" value={city} choices={cities} onChange={(value) => { setCity(value); setDistricts([]) }} />
-    <Districts city={city} values={districts} onChange={setDistricts} />
-    <div className="fields-pair fields-pair--even">
-      <label className="field">Бюджет на одну людину, ₴
-        <input type="number" name="budget" min="1" max="100000" required defaultValue={group?.budget} />
-      </label>
-      <label className="field">Максимум учасників
-        <input type="number" name="capacity" min={Math.max(2, group?.members.length ?? 0)} max="12" required defaultValue={group?.capacity ?? 3} />
-      </label>
-    </div>
+    <CityPicker label="Місто групи" value={cityId} onChange={(value) => {
+      setCityId(value?.id)
+      setLegacyCity('')
+      setDistricts([])
+    }} />
+    {!city && legacyCity && <p className="muted">Раніше збережене місто: {legacyCity}</p>}
+    <DistrictPicker city={city} values={districts} onChange={setDistricts} />
+    <BudgetSlider label="Бюджет на одну людину" value={budget} onChange={setBudget} optional={false} />
+    <label className="field">Максимум учасників
+      <input type="number" name="capacity" min={Math.max(2, group?.members.length ?? 0)} max="12" required defaultValue={group?.capacity ?? 3} />
+    </label>
     <label className="field">Побутові правила<textarea name="rules" required rows={2} defaultValue={group?.rules} maxLength={350} /></label>
     <label className="field">Кого шукаєте<textarea name="wishes" rows={2} defaultValue={group?.wishes} maxLength={350} /></label>
     <label className="toggle-field"><input type="checkbox" name="seeking" defaultChecked={group?.seeking ?? true} />Шукаємо учасників</label>
-    {invalid && <p role="alert" className="conflict">Заповни назву, місто, опис і побутові правила.</p>}
+    {invalid && <p role="alert" className="conflict">Заповни назву, місто, бюджет, опис і побутові правила.</p>}
     <button type="submit" className="button button--primary">{group ? 'Зберегти зміни' : 'Створити групу'}</button>
   </form>
 }
@@ -80,7 +85,7 @@ export default function GroupsPage({ state, onSave }: { state: DemoState; onSave
       <div className="card-list">{list.map((group) => <GroupCard key={group.id} group={group} profile={state.profile} />)}</div>
     </>}
     {create && <Modal title="Створити групу" onClose={() => setCreate(false)}>
-      <GroupForm defaultCity={state.profile.targetCity || state.profile.city} onSave={onSave} />
+      <GroupForm defaultCityId={state.profile.targetCityId} onSave={onSave} />
     </Modal>}
   </main>
 }
@@ -146,7 +151,7 @@ export function GroupPage({ state, group, onSave, onApply, onDecide, onRemove }:
       </article>)}
     </section>}
     {edit && <Modal title="Налаштування групи" onClose={() => setEdit(false)}>
-      <GroupForm group={group} defaultCity={group.city} onSave={(next) => { onSave(next); setEdit(false) }} />
+      <GroupForm group={group} onSave={(next) => { onSave(next); setEdit(false) }} />
     </Modal>}
     {remove && <Modal title="Видалити учасника?" onClose={() => setRemove(null)}>
       <p>{personName(remove, state.profile)} втратить доступ до групового чату.</p>

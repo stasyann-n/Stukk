@@ -21,7 +21,8 @@ export function upsertGroup(state: DemoState, group: Group) {
   if (previous) return { ...state, groups: state.groups.map((item) => item.id === group.id ? saved : item) }
 
   const applicants = students.filter((student) => student.status === 'active' &&
-    student.targetCity.toLocaleLowerCase('uk') === group.city.toLocaleLowerCase('uk') && !state.blocked.includes(student.id)).slice(0, 2)
+    (student.targetCityId && group.cityId ? student.targetCityId === group.cityId :
+      student.targetCity.toLocaleLowerCase('uk') === group.city.toLocaleLowerCase('uk')) && !state.blocked.includes(student.id)).slice(0, 2)
   return {
     ...state, groups: [...state.groups, saved],
     applications: saved.seeking ? [...state.applications, ...applicants.map((student) => newApplication(saved.id, student.id))] : state.applications,

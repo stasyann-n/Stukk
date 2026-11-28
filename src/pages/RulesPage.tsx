@@ -1,12 +1,14 @@
 import { useRef, useState, type FormEvent } from 'react'
-import { Modal, Progress, SearchField, Tiles } from '../components/Controls'
+import { Modal, Progress, Tiles } from '../components/Controls'
 import { EntryDoors } from '../components/Illustrations'
 import Icon from '../components/Icon'
 import { ProfileFacts, ProfileIntro } from '../components/Student'
 import { toggle } from '../data/actions'
-import { money } from '../data/demo'
-import { cities, criteria, districtsByCity, household, interests, living, rhythm, tones, universities, type Prompt } from '../data/questions'
-import type { Criterion, StudentProfile, Tone } from '../types/demo'
+import BudgetSlider from '../components/BudgetSlider'
+import { CityPicker, DistrictPicker, UniversityPicker } from '../components/CatalogPicker'
+import { cityById } from '../data/catalogs'
+import { criteria, household, interests, living, rhythm, type Prompt } from '../data/questions'
+import type { Criterion, StudentProfile } from '../types/demo'
 
 const steps = [
   ['Хто за дверима?', 'Познайомся з майбутніми співмешканцями.'],
@@ -16,26 +18,6 @@ const steps = [
   ['Кого шукаєш?', 'Де хочеш жити та що важливо у співжитті?'],
   ['Твоя особливість', 'Додай деталі, з яких легко почати знайомство.'],
 ] as const
-
-export function Districts({ city, values, onChange }: { city: string; values: string[]; onChange: (value: string[]) => void }) {
-  const [district, setDistrict] = useState('')
-  function addDistrict() {
-    const value = district.trim()
-    if (!value || values.includes(value)) return
-    onChange([...values, value])
-    setDistrict('')
-  }
-  return <div className="stack">
-    <label className="field">Бажані райони
-      <input list="districts" maxLength={35} value={district} onChange={(event) => setDistrict(event.target.value)}
-        onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); addDistrict() } }} />
-    </label>
-    <datalist id="districts">{(districtsByCity[city] ?? []).map((item) => <option key={item} value={item} />)}</datalist>
-    <button type="button" className="chip" onClick={addDistrict} disabled={!district.trim() || values.includes(district.trim())}>Додати район</button>
-    <div className="item-tags">{values.map((item) => <button type="button" className="chip" key={item}
-      aria-label={`Видалити район: ${item}`} onClick={() => onChange(values.filter((value) => value !== item))}>{item} ×</button>)}</div>
-  </div>
-}
 
 export function FinishedPage() {
   return <main className="screen entry survey-finished">
@@ -94,34 +76,41 @@ export default function RulesPage({ profile, step, editing, onChange, onStep, on
             </label>
             <label className="field">Вік<input required type="number" min="16" max="99" value={profile.age} onChange={(event) => onChange({ age: event.target.value })} /></label>
           </div>
-          <SearchField label="Університет" value={profile.university} choices={universities} onChange={(university) => onChange({ university })} />
+
+          <div className="stack">
+            <UniversityPicker value={profile.universityId} onChange={(university) => onChange({
+              universityId: university?.id, university: university?.name ?? '', city: university?.city ?? '',
+            })} />
+            {profile.universityId && <p className="muted">Місто навчання · {profile.city}</p>}
+            {!profile.universityId && profile.university && <p className="muted">
+              Раніше збережено: {profile.university}. Щоб оновити запис, обери заклад із довідника.
+            </p>}
+            <p className="muted">Доступна перевірена вибірка ЄДЕБО. Якщо твого закладу немає, продовж без вибору.</p>
+          </div>
           <div className="fields-pair">
             <label className="field">Спеціальність<input maxLength={70} value={profile.major} onChange={(event) => onChange({ major: event.target.value })} /></label>
             <label className="field">Курс<select aria-label="Курс" value={profile.year} onChange={(event) => onChange({ year: event.target.value })}><option value="">Обери</option>
               {['1', '2', '3', '4', '5', '6'].map((year) => <option key={year}>{year}</option>)}
             </select></label>
           </div>
-          <SearchField label="Місто навчання" value={profile.city} choices={cities} onChange={(city) => onChange({ city })} />
-          <Tiles label="Аватар" columns={3} selected={[profile.tone]} options={(Object.entries(tones) as [Tone, string][]).map(([value, label]) => ({ value, label, icon: '◒' }))}
-            onChange={(tone) => onChange({ tone })} />
+
         </>}
         {step === 1 && questions(rhythm)}
         {step === 2 && questions(household)}
         {step === 3 && questions(living)}
         {step === 4 && <>
-          <SearchField label="Бажане місто" value={profile.targetCity} choices={cities} onChange={(targetCity) => onChange({ targetCity, districts: [] })} />
-          <Districts city={profile.targetCity || profile.city} values={profile.districts} onChange={(districts) => onChange({ districts })} />
-          <label className="field budget-field">Максимум на місяць · {profile.budget ? money(profile.budget) : 'Не визначено'}
-            <input type="range" min="0" max="25000" step="500" value={profile.budget} aria-valuetext={profile.budget ? money(profile.budget) : 'Не визначено'}
-              onChange={(event) => onChange({ budget: event.target.valueAsNumber })} />
-          </label>
+          <CityPicker label="Бажане місто" value={profile.targetCityId} onChange={(city) => onChange({
+            targetCity: city?.name ?? '', targetCityId: city?.id, districts: [],
+          })} />
+          {!profile.targetCityId && profile.targetCity && <p className="muted">Раніше збережене місто: {profile.targetCity}</p>}
+          <DistrictPicker city={cityById.get(profile.targetCityId ?? '')} values={profile.districts} onChange={(districts) => onChange({ districts })} />
+          <BudgetSlider label="Максимум на місяць" value={profile.budget} onChange={(budget) => onChange({ budget })} />
           <div className="fields-pair fields-pair--even">
             <label className="field">Орієнтовне заселення<input type="month" value={profile.moveIn} onChange={(event) => onChange({ moveIn: event.target.value })} /></label>
             <label className="field">Кількість співмешканців<select aria-label="Кількість співмешканців" value={profile.roommates} onChange={(event) => onChange({ roommates: Number(event.target.value) })}><option value="0">Неважливо</option>
               {[1, 2, 3, 4, 5].map((number) => <option key={number}>{number}</option>)}
             </select></label>
           </div>
-          <label className="toggle-field"><input type="checkbox" checked={profile.joinGroup} onChange={(event) => onChange({ joinGroup: event.target.checked })} />Готовий/-а приєднатися до групи</label>
           <div className="panel stack">
             <Tiles label="Для мене принципово" multiple max={3} selected={profile.priorities}
               options={(Object.entries(criteria) as [Criterion, string][]).map(([value, label]) => ({ value, label }))}

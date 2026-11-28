@@ -6,8 +6,10 @@ import { money, study } from '../data/demo'
 import { criteria, household, living, rhythm, statuses, type Prompt } from '../data/questions'
 import type { Student, StudentProfile } from '../types/demo'
 
+const avatarTone = (profile: StudentProfile) => profile.avatar?.tone ?? ('id' in profile ? profile.tone : 'lavender')
+
 export function Avatar({ profile }: { profile: StudentProfile }) {
-  return <span className={`avatar tone-${profile.tone}`} aria-hidden="true">{profile.name.trim().slice(0, 1) || 'С'}</span>
+  return <span className={`avatar tone-${avatarTone(profile)}`} aria-hidden="true">{profile.name.trim().slice(0, 1) || 'С'}</span>
 }
 
 export function Score({ fit }: { fit: ReturnType<typeof getCompatibility> }) {
@@ -53,7 +55,6 @@ export function ProfileFacts({ profile }: { profile: StudentProfile }) {
         <div><dt>Бюджет на місяць</dt><dd>{profile.budget ? money(profile.budget) : 'Поки не вказано'}</dd></div>
         {profile.moveIn && <div><dt>Заселення</dt><dd>{new Intl.DateTimeFormat('uk-UA', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${profile.moveIn}-01T00:00:00Z`))}</dd></div>}
         {profile.roommates > 0 && <div><dt>Бажана кількість співмешканців</dt><dd>{profile.roommates}</dd></div>}
-        <div><dt>Готовність приєднатися до групи</dt><dd>{profile.joinGroup ? 'Так' : 'Ні'}</dd></div>
         {profile.priorities.length > 0 && <div><dt>Для мене принципово</dt><dd>{profile.priorities.map((criterion) => criteria[criterion]).join(', ')}</dd></div>}
       </dl>
       {profile.ideal && <p>{profile.ideal}</p>}
@@ -63,7 +64,7 @@ export function ProfileFacts({ profile }: { profile: StudentProfile }) {
 
 export function ProfileIntro({ profile }: { profile: StudentProfile }) {
   return <section className="profile-identity">
-    <CandidateDoor tone={profile.tone} small />
+    <CandidateDoor tone={avatarTone(profile)} small />
     <div><h1>{profile.name || 'Твій профіль'}{profile.age && `, ${profile.age}`}</h1>
       <p>{[profile.university, study(profile), profile.city].filter(Boolean).join(' · ')}</p>
       <div className="item-tags"><span className="tag">{statuses[profile.status]}</span>

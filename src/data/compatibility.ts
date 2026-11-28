@@ -19,10 +19,11 @@ function budgetFit(a: number, b: number) {
   return a && b ? Math.round(100 * Math.min(a, b) / Math.max(a, b)) : undefined
 }
 
-export function locationFit(a: StudentProfile, city: string, districts: string[]) {
-  const target = a.targetCity || a.city
+export function locationFit(a: StudentProfile, city: string, districts: string[], cityId?: string) {
+  const target = a.targetCity
   if (!target || !city) return undefined
-  if (target.toLocaleLowerCase('uk') !== city.toLocaleLowerCase('uk')) return 0
+  if (a.targetCityId && cityId ? a.targetCityId !== cityId :
+    target.toLocaleLowerCase('uk') !== city.toLocaleLowerCase('uk')) return 0
   return !a.districts.length || !districts.length || a.districts.some((district) => districts.includes(district)) ? 100 : 65
 }
 
@@ -57,7 +58,7 @@ export function getCompatibility(a: StudentProfile, b: StudentProfile) {
   const smoke = [validSmoking(a.answers.smoking, b.answers.acceptSmoking), validSmoking(b.answers.smoking, a.answers.acceptSmoking)]
   const petFit = compare('pets', (left, right) => left === 3 || right === 3 ? undefined :
     (left === 0 && right === 2) || (left === 2 && right === 0) ? 0 : 100)
-  const location = average([locationFit(a, b.targetCity || b.city, b.districts), locationFit(b, a.targetCity || a.city, a.districts)])
+  const location = average([locationFit(a, b.targetCity, b.districts, b.targetCityId), locationFit(b, a.targetCity, a.districts, a.targetCityId)])
   const budget = budgetFit(a.budget, b.budget)
   const sharedInterests = a.interests.some((interest) => b.interests.includes(interest))
 
@@ -80,7 +81,7 @@ export function getCompatibility(a: StudentProfile, b: StudentProfile) {
 }
 
 export function getGroupCompatibility(profile: StudentProfile, group: Group) {
-  const location = locationFit(profile, group.city, group.districts)
+  const location = locationFit(profile, group.city, group.districts, group.cityId)
   const budget = profile.budget ? Math.min(100, Math.round(100 * profile.budget / group.budget)) : undefined
   const size = profile.roommates ? Math.max(0, 100 - 20 * Math.abs(profile.roommates - group.capacity + 1)) : undefined
   return result([
