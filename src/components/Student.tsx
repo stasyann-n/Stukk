@@ -1,6 +1,6 @@
 import { useRef, type PointerEvent } from 'react'
 import { CandidateDoor } from './Illustrations'
-import AvatarPreview from './AvatarPreview'
+import AvatarPreview, { AvatarArt } from './AvatarPreview'
 import Icon from './Icon'
 import { getCompatibility } from '../data/compatibility'
 import { money, study } from '../data/demo'
@@ -113,7 +113,9 @@ export function StudentCard({ student, fit, saved, onSkip, onKnock, onSave }: {
         draggable={false} onPointerDown={(event) => { touch.current = { x: event.clientX, y: event.clientY }; swiped.current = false }}
         onPointerUp={endSwipe} onPointerCancel={() => { touch.current = null }}
         onClick={(event) => { if (swiped.current && event.detail !== 0) event.preventDefault() }}>
-        <CandidateDoor tone={student.tone} />
+        {student.avatar
+          ? <div className={`candidate__portrait tone-${student.avatar.tone}`}><AvatarArt avatar={student.avatar} /></div>
+          : <CandidateDoor tone={student.tone} />}
         <div className="candidate__body">
           <div className="candidate__score"><Score fit={fit} /></div>
           <h2>{student.name}, {student.age}</h2>

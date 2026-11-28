@@ -1,3 +1,4 @@
+import { defaultAvatar, type CustomAvatar } from './avatar'
 import { normalizeMemberColors } from './groupColors'
 import { migrateRules } from './groupRules'
 import { findCityByName, officialDistricts, universityById } from './catalogs'
@@ -51,6 +52,10 @@ const universitiesByCity: Record<string, string> = {
   Київ: '79', Львів: '282', Харків: '62', Дніпро: '111', Одеса: '28',
 }
 const avatars = ['coral', 'lavender', 'lime'] as const
+const sampleAvatars: Partial<Record<string, CustomAvatar>> = {
+  solomiia: { ...defaultAvatar, tone: 'coral', face: 'oval', hair: 'bob', hairColor: 'ginger', accessory: 'earring' },
+  bohdan: { ...defaultAvatar, expression: 'calm', hair: 'crop', glasses: 'round', clothing: 'hoodie' },
+}
 const hobbies = [['Книги', 'Готування'], ['Відеоігри', 'Настільні ігри'], ['Творчість', 'Кіно'], ['Спорт', 'Подорожі'], ['Музика', 'Книги']]
 
 export const students: Student[] = people.map(([id, name, age, major, city, district, budget, bio], index) => ({
@@ -58,7 +63,7 @@ export const students: Student[] = people.map(([id, name, age, major, city, dist
   id, name, major, city, budget, bio, age: String(age), year: String(Math.min(5, age - 17)), targetCity: city,
   university: universityById.get(universitiesByCity[city])?.name ?? '',
   universityId: universitiesByCity[city], targetCityId: findCityByName(city)?.id, tone: avatars[index % avatars.length],
-  districts: officialDistricts(findCityByName(city), [district]),
+  districts: officialDistricts(findCityByName(city), [district]), avatar: sampleAvatars[id],
   roommates: index === 0 ? 2 : 1 + index % 3, moveIn: index % 4 === 2 ? '2027-02' : '2027-01',
   interests: hobbies[index % hobbies.length], status: index === 16 ? 'found' : index === 17 ? 'paused' : 'active',
   verified: true, responds: index % 3 === 0, knockedFirst: index === 2 || index === 6,
@@ -93,12 +98,6 @@ const groups = groupSeeds.map((group) => {
   }
 })
 
-const messages: Record<string, Message[]> = {
-  [personalKey('bohdan')]: [{ id: 'p1', author: 'bohdan', text: 'Привіт! Можемо звірити наші побутові звички?' }],
-  [personalKey('lia')]: [{ id: 'p2', author: 'lia', text: 'Привіт! Чи зручно тобі жити на Подолі?' }],
-  [groupKey('weekend')]: [{ id: 'g1', author: 'bohdan', text: 'Вітаю! Пропоную обговорити наші правила співжиття тут.' }],
-}
-
 export function freshDemo(): DemoState {
   return {
     profile: { ...emptyProfile }, step: 0, completed: false, saved: [], skipped: [], outgoing: [],
@@ -107,6 +106,22 @@ export function freshDemo(): DemoState {
 }
 
 export function sampleDemo(): Partial<DemoState> {
+  const minute = 60 * 1000
+  const now = Date.now()
+  const messages: Record<string, Message[]> = {
+    [personalKey('bohdan')]: [
+      { id: 'p1', author: 'bohdan', text: 'Привіт! Можемо звірити наші побутові звички?', createdAt: now - 32 * minute },
+    ],
+    [personalKey('lia')]: [
+      { id: 'p2', author: 'lia', text: 'Привіт! Чи зручно тобі жити на Подолі?', createdAt: now - 94 * minute },
+    ],
+    [groupKey('weekend')]: [
+      { id: 'g1', author: 'bohdan', text: 'Вітаю! Пропоную обговорити наші правила співжиття тут.', createdAt: now - 1450 * minute },
+      { id: 'g2', author: 'bohdan', text: 'Почнімо з чергувань на кухні?', createdAt: now - 1449 * minute },
+      { id: 'g3', author: me, text: 'Гарна думка. Мені зручно чергувати у вихідні.', createdAt: now - 36 * minute },
+      { id: 'g4', author: 'bohdan', text: 'Домовилися! Я можу прибирати посеред тижня.', createdAt: now - 33 * minute },
+    ],
+  }
   return { matches: ['bohdan', 'lia'], groups, messages, unread: [personalKey('bohdan'), groupKey('weekend')] }
 }
 

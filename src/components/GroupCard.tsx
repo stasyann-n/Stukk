@@ -1,3 +1,4 @@
+import { memberAccent } from '../data/groupColors'
 import { Avatar, Score } from './Student'
 import { GroupRuleTags } from './GroupRules'
 import { visibleRules } from '../data/groupRules'
@@ -9,7 +10,7 @@ export function GroupAvatars({ group, profile }: { group: Group; profile: Studen
   return <div className="group-avatars" aria-hidden="true">
     {group.members.slice(0, 5).map((id) => {
       const person = id === me ? profile : studentById(id)
-      return person ? <Avatar key={id} profile={person} accent={group.memberColors[id]} /> : null
+      return person ? <Avatar key={id} profile={person} accent={memberAccent(group, id)} /> : null
     })}
     {group.members.length > 5 && <span className="tag">+{group.members.length - 5}</span>}
   </div>

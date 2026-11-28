@@ -69,3 +69,8 @@ export function withoutMemberColor(colors: MemberColors, memberId: string) {
   const { [memberId]: _freed, ...remaining } = colors
   return remaining
 }
+
+export function memberAccent(group: { members: string[]; memberColors: MemberColors }, memberId: string) {
+  if (!group.members.includes(memberId)) return
+  return group.memberColors[memberId] ?? freeNeutralColor(occupiedColors(group.memberColors))
+}

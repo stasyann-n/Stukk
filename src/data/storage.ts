@@ -1,3 +1,4 @@
+import { migrateMessages } from './messages'
 import { migrateAvatar } from './avatar'
 import { normalizeMemberColors } from './groupColors'
 import { migrateRules } from './groupRules'
@@ -35,6 +36,7 @@ export function readDemo(): DemoState {
         ...parsed,
         step: Math.max(0, Math.min(5, Math.trunc(Number(parsed.step) || 0))),
         profile: migrateProfile({ ...defaults.profile, ...parsed.profile }),
+        messages: migrateMessages(parsed.messages),
         groups: parsed.groups.map((group) => {
           const city = cityById.get(group.cityId ?? '') ?? findCityByName(group.city)
           return {
@@ -51,7 +53,7 @@ export function readDemo(): DemoState {
     const known = (ids: string[] = []) => Array.isArray(ids) ? ids.filter((id) => studentById(id)) : []
     const matches = known(legacy?.matches)
     const messages = Object.fromEntries(matches.map((id) => [personalKey(id), (legacy?.messages?.[id] ?? [])
-      .map((text, index) => ({ id: `legacy-${index}`, author: 'me', text }))]))
+      .map((text, index) => ({ id: `legacy-${index}`, author: 'me', text, createdAt: null }))]))
     return { ...defaults, saved: known(legacy?.savedIds), outgoing: known(legacy?.knockedIds), matches, messages }
   } catch {
     return defaults

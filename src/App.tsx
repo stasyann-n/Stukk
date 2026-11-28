@@ -69,7 +69,7 @@ export default function App() {
   }, [])
 
   function onSend(key: string, text: string) {
-    const message = { id: newId(), author: me, text }
+    const message = { id: newId(), author: me, text, createdAt: Date.now() }
     setState((current) => ({
       ...current, messages: { ...current.messages, [key]: [...(current.messages[key] ?? []), message] },
     }))

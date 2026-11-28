@@ -1,18 +1,20 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type UIEvent } from 'react'
 import { Segments } from '../components/Controls'
 import { GroupAvatars } from '../components/GroupCard'
-import { MessageBubble } from '../components/Conversation'
+import Conversation from '../components/Conversation'
 import { DoorMark } from '../components/Illustrations'
 import Icon from '../components/Icon'
 import { BackLink, Wordmark } from '../components/Navigation'
 import { Avatar, Score } from '../components/Student'
 import { getCompatibility } from '../data/compatibility'
 import { groupKey, me, personalKey, studentById } from '../data/demo'
-import type { DemoState, Group, Student } from '../types/demo'
+import type { DemoState, Group, Message, Student } from '../types/demo'
 
 const tabs = [{ value: 'all', label: 'Усі' }, { value: 'person', label: 'Особисті' }, { value: 'group', label: 'Групові' }] as const
 const suggestions = ['Як ти зазвичай розподіляєш побутові обов’язки?', 'Який у тебе режим дня?', 'Що для тебе найважливіше у співжитті?']
 const suggestionsLabels = ['Побутові обов’язки', 'Режим дня', 'Важливі домовленості']
+const emptyMessages: readonly Message[] = []
+const bottomThreshold = 48
 
 export function ChatsPage({ state }: { state: DemoState }) {
   const [tab, setTab] = useState<typeof tabs[number]['value']>('all')
@@ -43,9 +45,12 @@ export default function ChatPage({ state, student, group, threadKey, onSend, onR
   onSend: (message: string) => void; onRead: (key: string) => void
 }) {
   const [draft, setDraft] = useState('')
-  const composer = useRef<HTMLInputElement>(null)
+  const chat = useRef<HTMLElement>(null)
+  const composer = useRef<HTMLTextAreaElement>(null)
   const log = useRef<HTMLDivElement>(null)
-  const messages = (state.messages[threadKey] ?? []).filter(({ author }) => !state.blocked.includes(author))
+  const stayAtBottom = useRef(true)
+  const history = state.messages[threadKey] ?? emptyMessages
+  const messages = useMemo(() => history.filter(({ author }) => !state.blocked.includes(author)), [history, state.blocked])
   const unread = state.unread.includes(threadKey)
   const fit = student && getCompatibility(state.profile, student)
 
@@ -53,18 +58,47 @@ export default function ChatPage({ state, student, group, threadKey, onSend, onR
     if (unread) onRead(threadKey)
   }, [unread, threadKey, onRead])
 
+  useLayoutEffect(() => {
+    const thread = log.current
+    if (thread && stayAtBottom.current) thread.scrollTop = thread.scrollHeight
+  }, [messages])
+
   useEffect(() => {
-    if (log.current) log.current.scrollTop = log.current.scrollHeight
-  }, [messages.length])
+    const thread = log.current
+    if (!thread || !window.ResizeObserver) return
+    const observer = new ResizeObserver(() => {
+      if (stayAtBottom.current) thread.scrollTop = thread.scrollHeight
+    })
+    observer.observe(thread)
+    return () => observer.disconnect()
+  }, [])
+
+  useEffect(() => {
+    const viewport = window.visualViewport
+    const element = chat.current
+    if (!viewport || !element) return
+    const resize = () => {
+      if (viewport.scale === 1) element.style.setProperty('--chat-height', `${viewport.height}px`)
+      else element.style.removeProperty('--chat-height')
+    }
+    resize()
+    viewport.addEventListener('resize', resize)
+    return () => viewport.removeEventListener('resize', resize)
+  }, [])
+
+  function onScroll(event: UIEvent<HTMLDivElement>) {
+    const thread = event.currentTarget
+    stayAtBottom.current = thread.scrollHeight - thread.scrollTop - thread.clientHeight <= bottomThreshold
+  }
 
   function send() {
     if (!draft.trim()) return
     onSend(draft.trim())
     setDraft('')
-    composer.current?.focus()
+    composer.current?.focus({ preventScroll: true })
   }
 
-  return <main className="chat">
+  return <main className="chat" ref={chat}>
     <header className="chat__header">
       <BackLink href="#chat" />
       {student && <Avatar profile={student} />}
@@ -75,20 +109,27 @@ export default function ChatPage({ state, student, group, threadKey, onSend, onR
       {student && <a className="chat__profile" href={`#student/${student.id}/chat`}>Профіль</a>}
       {group && <a className="chat__profile" href={`#groups/${group.id}`}>Учасники</a>}
     </header>
-    <div className="chat__thread" role="log" aria-label="Історія повідомлень" tabIndex={0} ref={log}>
-      <div className="match-notice"><DoorMark /><div>
-        <strong>{student ? 'Двері відчинено' : 'Групові двері відчинено'}</strong>
-        <p>{student ? 'Ви постукали одне одному. Час познайомитися!' : 'Обговорюйте звички й домовленості з учасниками групи.'}</p>
-      </div></div>
-      {messages.map((message) => <MessageBubble key={message.id} message={message} group={group} profile={state.profile} />)}
+    <div className="chat__thread" role="log" aria-label="Історія повідомлень" tabIndex={0} ref={log} onScroll={onScroll}>
+      {student && <div className="match-notice"><DoorMark /><div>
+        <strong>Двері відчинено</strong>
+        <p>Ви постукали одне одному. Час познайомитися!</p>
+      </div></div>}
+      <Conversation messages={messages} group={group} profile={state.profile} />
+      {!messages.length && <p className="chat__empty muted">У цьому чаті ще немає повідомлень.</p>}
     </div>
-    <div className="chat__suggestions" aria-label="Питання для знайомства">
+    {student && <div className="chat__suggestions" aria-label="Питання для знайомства">
       {suggestionsLabels.map((label, index) => <button type="button" className="chip" key={label}
-        onClick={() => { setDraft(suggestions[index]); composer.current?.focus() }}>{label}</button>)}
-    </div>
+        onClick={() => { setDraft(suggestions[index]); composer.current?.focus({ preventScroll: true }) }}>{label}</button>)}
+    </div>}
     <form className="chat__composer" onSubmit={(event) => { event.preventDefault(); send() }}>
-      <input ref={composer} value={draft} maxLength={500} aria-label="Повідомлення" placeholder="Напиши повідомлення"
-        onChange={(event) => setDraft(event.target.value)} />
+      <textarea ref={composer} value={draft} rows={1} maxLength={500} enterKeyHint="send" aria-label="Повідомлення"
+        placeholder="Напиши повідомлення" onChange={(event) => setDraft(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+            event.preventDefault()
+            event.currentTarget.form?.requestSubmit()
+          }
+        }} />
       <button className="icon-button button--primary" type="submit" aria-label="Надіслати" disabled={!draft.trim()}><Icon name="send" /></button>
     </form>
   </main>

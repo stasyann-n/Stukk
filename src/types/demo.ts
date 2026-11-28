@@ -68,6 +68,7 @@ export interface Message {
   id: string
   author: string
   text: string
+  createdAt: number | null
 }
 
 export interface DemoState {

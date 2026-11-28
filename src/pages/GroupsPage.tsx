@@ -8,7 +8,7 @@ import { me, money, personName, studentById } from '../data/demo'
 import GroupForm from './GroupForm'
 import GroupColorPicker from '../components/GroupColorPicker'
 import { GroupRuleTags } from '../components/GroupRules'
-import { groupColors, type GroupColor } from '../data/groupColors'
+import { groupColors, memberAccent, type GroupColor } from '../data/groupColors'
 import { visibleRules } from '../data/groupRules'
 import type { ApplicationStatus, DemoState, Group } from '../types/demo'
 
@@ -97,7 +97,7 @@ export function GroupPage({ state, group, onSave, onApply, onDecide, onRemove, o
         const student = studentById(id)
         const color = group.memberColors[id]
         const profile = id === me ? state.profile : student
-        const identity = <>{profile && <Avatar profile={profile} accent={color} />}
+        const identity = <>{profile && <Avatar profile={profile} accent={memberAccent(group, id)} />}
           <span><strong>{personName(id, state.profile)}{id === me && ' (ти)'}</strong>
             {color && <span className="group-member__color muted">{groupColors[color].name}</span>}
           </span></>
