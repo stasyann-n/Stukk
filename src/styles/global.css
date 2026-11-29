@@ -513,12 +513,9 @@ button:disabled { cursor: default; }
   place-items: end center;
   inline-size: 38px;
   block-size: 42px;
-  padding-block-end: 4px;
   border-radius: 25px 25px 0 0;
-  color: var(--ink);
-  background: var(--art);
-  font: 900 14px/1.25 var(--display);
 }
+.avatar > svg { inline-size: 100%; block-size: 100%; }
 .student-row { display: flex; align-items: start; justify-content: space-between; }
 .student-row > a { display: flex; min-inline-size: 0; align-items: flex-start; gap: 9px; }
 .student-row .icon-button { inline-size: 38px; block-size: 38px; }
@@ -543,7 +540,6 @@ button:disabled { cursor: default; }
 .candidate__note { min-block-size: 28px; }
 .doors__actions { margin-block-start: 0; }
 .profile-identity { display: grid; grid-template-columns: minmax(0, 32%) minmax(0, 1fr); align-items: end; gap: 14px; }
-.profile-identity .candidate-door { max-inline-size: 148px; }
 .profile-identity h1 { font-size: clamp(23px, 6.4vw, 34px); overflow-wrap: anywhere; }
 .profile-identity p { margin-block: 7px; font-size: 14px; color: var(--muted); overflow-wrap: anywhere; }
 .profile-identity .verified { gap: 5px; color: var(--lime); border-color: var(--lime); }
@@ -649,8 +645,6 @@ button:disabled { cursor: default; }
 /* Avatar editor and per-group colors */
 .avatar-portrait { inline-size: min(100%, 148px); }
 .avatar-art { inline-size: 100%; block-size: auto; }
-.avatar.avatar--custom { padding: 0; background-color: transparent; }
-.avatar--custom .avatar-art { inline-size: 100%; block-size: 100%; }
 .avatar-reminder { justify-self: start; }
 .avatar-editor__preview, .group-color-preview {
   display: grid;
@@ -665,7 +659,7 @@ button:disabled { cursor: default; }
 }
 .avatar-editor__preview .avatar-art { inline-size: clamp(118px, 45vw, 172px); }
 .group-color-preview { min-block-size: 132px; }
-.group-color-preview .avatar { inline-size: 76px; block-size: 84px; border-radius: 56px 56px 0 0; font-size: 25px; }
+.group-color-preview .avatar { inline-size: 76px; block-size: 84px; border-radius: 56px 56px 0 0; }
 .color-palette {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));

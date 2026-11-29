@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react'
 import type { Tone } from '../types/demo'
 
 export function DoorMark() {
@@ -25,11 +26,12 @@ export function EntryDoors() {
   )
 }
 
-export function CandidateDoor({ tone, small = false }: { tone: Tone; small?: boolean }) {
+export function CandidateDoor({ tone, accent, small = false }: { tone: Tone; accent?: string; small?: boolean }) {
   const viewBox = small ? '0 0 150 190' : '0 0 300 245'
+  const style = accent ? { '--art': accent, '--figure': `color-mix(in srgb, ${accent}, var(--bg) 32%)` } as CSSProperties : undefined
 
   return (
-    <svg className={`candidate-door tone-${tone}`} aria-hidden="true" viewBox={viewBox}>
+    <svg className={`candidate-door tone-${tone}`} aria-hidden="true" viewBox={viewBox} style={style}>
       {small ? (
         <>
           <path d="M0 190V75a75 75 0 0 1 150 0v115Z" className="candidate-door__door" />
