@@ -67,15 +67,15 @@ export function AvatarArt({ avatar, accent }: { avatar: CustomAvatar; accent?: G
   </svg>
 }
 
-export default function AvatarPreview({ profile, accent, portrait = false }: {
-  profile: StudentProfile; accent?: GroupColor; portrait?: boolean
+export default function AvatarPreview({ profile, accent, variant = 'compact' }: {
+  profile: StudentProfile; accent?: GroupColor; variant?: 'compact' | 'portrait' | 'card'
 }) {
   const tone = 'id' in profile ? profile.tone : 'lavender'
-  if (portrait && profile.avatar) return <div className="avatar-portrait"><AvatarArt avatar={profile.avatar} accent={accent} /></div>
-  if (portrait && !accent) return <CandidateDoor tone={tone} small />
+  const art = profile.avatar
+    ? <AvatarArt avatar={profile.avatar} accent={accent} />
+    : <CandidateDoor tone={tone} accent={accent && groupColors[accent].hex} small={variant !== 'card'} />
 
-  return <span className={`avatar tone-${tone}${profile.avatar ? ' avatar--custom' : ''}`} aria-hidden="true"
-    style={accent && !profile.avatar ? { backgroundColor: groupColors[accent].hex } : undefined}>
-    {profile.avatar ? <AvatarArt avatar={profile.avatar} accent={accent} /> : profile.name.trim().slice(0, 1) || 'С'}
-  </span>
+  if (variant === 'card') return profile.avatar ? <div className={`candidate__portrait tone-${profile.avatar.tone}`}>{art}</div> : art
+  if (variant === 'portrait') return <div className="avatar-portrait">{art}</div>
+  return <span className="avatar" aria-hidden="true">{art}</span>
 }

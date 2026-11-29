@@ -1,6 +1,5 @@
 import { useRef, type PointerEvent } from 'react'
-import { CandidateDoor } from './Illustrations'
-import AvatarPreview, { AvatarArt } from './AvatarPreview'
+import AvatarPreview from './AvatarPreview'
 import Icon from './Icon'
 import { getCompatibility } from '../data/compatibility'
 import { money, study } from '../data/demo'
@@ -61,7 +60,7 @@ export function ProfileFacts({ profile }: { profile: StudentProfile }) {
 
 export function ProfileIntro({ profile }: { profile: StudentProfile }) {
   return <section className="profile-identity">
-    <AvatarPreview profile={profile} portrait />
+    <AvatarPreview profile={profile} variant="portrait" />
     <div><h1>{profile.name || 'Твій профіль'}{profile.age && `, ${profile.age}`}</h1>
       <p>{[profile.university, study(profile), profile.city].filter(Boolean).join(' · ')}</p>
       <div className="item-tags"><span className="tag">{statuses[profile.status]}</span>
@@ -113,9 +112,7 @@ export function StudentCard({ student, fit, saved, onSkip, onKnock, onSave }: {
         draggable={false} onPointerDown={(event) => { touch.current = { x: event.clientX, y: event.clientY }; swiped.current = false }}
         onPointerUp={endSwipe} onPointerCancel={() => { touch.current = null }}
         onClick={(event) => { if (swiped.current && event.detail !== 0) event.preventDefault() }}>
-        {student.avatar
-          ? <div className={`candidate__portrait tone-${student.avatar.tone}`}><AvatarArt avatar={student.avatar} /></div>
-          : <CandidateDoor tone={student.tone} />}
+        <AvatarPreview profile={student} variant="card" />
         <div className="candidate__body">
           <div className="candidate__score"><Score fit={fit} /></div>
           <h2>{student.name}, {student.age}</h2>
