@@ -30,7 +30,7 @@ export function ChatsPage({ state }: { state: DemoState }) {
     <h1 className="page-title">Чати</h1>
     <Segments label="Тип чату" items={tabs} value={tab} onChange={setTab} />
     <div className="stack">
-      {items.map(({ key, href, name, avatar, type }) => <a className="panel chat-row" href={href} key={key}>
+      {items.map(({ key, href, name, avatar, type }) => <a className={`panel chat-row${type === 'group' ? ' chat-row--group' : ''}`} href={href} key={key}>
         {avatar}<div className="chat-row__summary"><h2>{name}</h2>
           <p>{state.messages[key]?.filter(({ author }) => !state.blocked.includes(author)).at(-1)?.text ?? (type === 'group' ? 'Груповий чат' : 'Двері відчинено')}</p></div>
         {state.unread.includes(key) && <span className="unread" aria-label="Непрочитане повідомлення" />}
@@ -102,7 +102,7 @@ export default function ChatPage({ state, student, group, threadKey, onSend, onR
     <header className="chat__header">
       <BackLink href="#chat" />
       {student && <Avatar profile={student} />}
-      {group && <GroupAvatars group={group} profile={state.profile} />}
+      {group && <GroupAvatars group={group} profile={state.profile} compact />}
       <div className="chat__identity"><h1>{student?.name ?? group?.name}</h1>
         {fit ? <Score fit={fit} /> : <p>Учасників: {group?.members.length}</p>}
       </div>

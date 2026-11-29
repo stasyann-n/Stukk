@@ -26,17 +26,20 @@ export function EntryDoors() {
   )
 }
 
+export const avatarFrame = 'M8 156V70a64 64 0 0 1 128 0v86Z'
+export const compactAvatarViewBox = '7 5 130 152'
+
 export function CandidateDoor({ tone, accent, small = false }: { tone: Tone; accent?: string; small?: boolean }) {
-  const viewBox = small ? '0 0 150 190' : '0 0 300 245'
-  const style = accent ? { '--art': accent, '--figure': `color-mix(in srgb, ${accent}, var(--bg) 32%)` } as CSSProperties : undefined
+  const viewBox = small ? compactAvatarViewBox : '0 0 300 245'
+  const style = accent ? { '--art': accent, '--figure': `color-mix(in srgb, ${accent}, var(--bg) 55%)` } as CSSProperties : undefined
 
   return (
     <svg className={`candidate-door tone-${tone}`} aria-hidden="true" viewBox={viewBox} style={style}>
       {small ? (
         <>
-          <path d="M0 190V75a75 75 0 0 1 150 0v115Z" className="candidate-door__door" />
-          <circle cx="75" cy="94" r="30" className="candidate-door__figure" />
-          <path d="M20 190a55 62 0 0 1 110 0Z" className="candidate-door__figure" />
+          <path d={avatarFrame} className="candidate-door__door" />
+          <circle cx="72" cy="76" r="25" className="candidate-door__figure" />
+          <path d="M25 156a47 47 0 0 1 94 0Z" className="candidate-door__figure" />
         </>
       ) : (
         <>

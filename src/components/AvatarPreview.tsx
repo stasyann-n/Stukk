@@ -1,10 +1,9 @@
 import { useId } from 'react'
-import { CandidateDoor } from './Illustrations'
+import { avatarFrame, CandidateDoor, compactAvatarViewBox } from './Illustrations'
 import { hairColors, toneColors, type CustomAvatar } from '../data/avatar'
 import { groupColors, type GroupColor } from '../data/groupColors'
 import type { StudentProfile } from '../types/demo'
 
-const frame = 'M8 156V70a64 64 0 0 1 128 0v86Z'
 const faces: Record<CustomAvatar['face'], string> = {
   round: 'M40 68c0-24 12-35 32-35s32 11 32 35v14a32 32 0 0 1-64 0Z',
   oval: 'M43 66c0-22 11-35 29-35s29 13 29 35v16c0 22-13 37-29 37S43 104 43 82Z',
@@ -17,17 +16,17 @@ const hairstyles: Record<CustomAvatar['hair'], string> = {
   bun: 'M37 69V57c0-23 16-34 35-34 22 0 37 13 37 34v12l-7-7c-3-13-13-22-24-27-7 12-20 20-34 23l-4 13Z',
 }
 
-export function AvatarArt({ avatar, accent }: { avatar: CustomAvatar; accent?: GroupColor }) {
+export function AvatarArt({ avatar, accent, compact = false }: { avatar: CustomAvatar; accent?: GroupColor; compact?: boolean }) {
   const mask = useId()
   const background = accent ? groupColors[accent].hex : toneColors[avatar.tone]
   const hair = hairColors[avatar.hairColor]
   const d = '#292137'
   const face = '#f9c1a2'
 
-  return <svg aria-hidden="true" viewBox="0 0 144 160" className="avatar-art">
-    <defs><clipPath id={mask}><path d={frame} /></clipPath></defs>
+  return <svg aria-hidden="true" viewBox={compact ? compactAvatarViewBox : '0 0 144 160'} className="avatar-art">
+    <defs><clipPath id={mask}><path d={avatarFrame} /></clipPath></defs>
     <g clipPath={`url(#${mask})`}>
-      <path d={frame} fill={background} />
+      <path d={avatarFrame} fill={background} />
       {avatar.decoration === 'arch' && <path d="M21 156V73a51 51 0 0 1 102 0v83" fill="none" stroke="#332845" strokeWidth="2" opacity=".42" />}
       {avatar.decoration === 'stars' && <g fill="#382944" opacity=".76">
         <path d="m25 64 2 7 7 2-7 2-2 7-2-7-7-2 7-2Z" />
@@ -63,7 +62,7 @@ export function AvatarArt({ avatar, accent }: { avatar: CustomAvatar; accent?: G
       </g>}
       {avatar.accessory === 'pin' && <path d="m97 133 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1Z" fill="#fff1a3" stroke={d} strokeWidth="1.5" />}
     </g>
-    <path d={frame} fill="none" stroke={accent ? background : '#382e50'} strokeWidth="2" />
+    <path d={avatarFrame} fill="none" stroke={accent ? background : '#382e50'} strokeWidth="2" />
   </svg>
 }
 
@@ -72,7 +71,7 @@ export default function AvatarPreview({ profile, accent, variant = 'compact' }: 
 }) {
   const tone = 'id' in profile ? profile.tone : 'lavender'
   const art = profile.avatar
-    ? <AvatarArt avatar={profile.avatar} accent={accent} />
+    ? <AvatarArt avatar={profile.avatar} accent={accent} compact={variant === 'compact'} />
     : <CandidateDoor tone={tone} accent={accent && groupColors[accent].hex} small={variant !== 'card'} />
 
   if (variant === 'card') return profile.avatar ? <div className={`candidate__portrait tone-${profile.avatar.tone}`}>{art}</div> : art

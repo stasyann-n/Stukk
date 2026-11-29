@@ -6,13 +6,15 @@ import { getGroupCompatibility } from '../data/compatibility'
 import { me, money, studentById } from '../data/demo'
 import type { Group, StudentProfile } from '../types/demo'
 
-export function GroupAvatars({ group, profile }: { group: Group; profile: StudentProfile }) {
+export function GroupAvatars({ group, profile, compact = false }: { group: Group; profile: StudentProfile; compact?: boolean }) {
+  const limit = compact ? 2 : 5
+  const members = group.members.flatMap((id) => {
+    const person = id === me ? profile : studentById(id)
+    return person ? [{ id, person }] : []
+  })
   return <div className="group-avatars" aria-hidden="true">
-    {group.members.slice(0, 5).map((id) => {
-      const person = id === me ? profile : studentById(id)
-      return person ? <Avatar key={id} profile={person} accent={memberAccent(group, id)} /> : null
-    })}
-    {group.members.length > 5 && <span className="tag">+{group.members.length - 5}</span>}
+    {members.slice(0, limit).map(({ id, person }) => <Avatar key={id} profile={person} accent={memberAccent(group, id)} />)}
+    {!compact && members.length > limit && <span className="tag">+{members.length - limit}</span>}
   </div>
 }
 
