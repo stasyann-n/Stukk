@@ -20,12 +20,8 @@ create table public.profiles (
   constraint profiles_study_city_id_valid check (study_city_id ~ '^UA[0-9]{17}$'),
   constraint profiles_target_city_id_valid check (target_city_id ~ '^UA[0-9]{17}$'),
   constraint profiles_onboarding_complete check (
-    not onboarding_completed or (
-      display_name is not null
-      and university_id is not null
-      and study_city_id is not null
-      and target_city_id is not null
-    )
+    not onboarding_completed
+    or num_nonnulls(display_name, university_id, study_city_id, target_city_id) = 4
   )
 );
 
@@ -65,6 +61,33 @@ create trigger stukk_create_profile_after_signup
   after insert on auth.users
   for each row execute function public.stukk_create_profile_for_user();
 
+create function public.stukk_check_explicit_profile_completion()
+returns trigger
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+begin
+  if new.onboarding_completed and pg_catalog.num_nonnulls(
+    new.display_name, new.university_id, new.study_city_id, new.target_city_id
+  ) <> 4 then
+    raise check_violation using
+      constraint = 'profiles_onboarding_complete',
+      message = 'Profile completion requires all four onboarding fields';
+  end if;
+  return new;
+end;
+$$;
+
+revoke execute on function public.stukk_check_explicit_profile_completion()
+  from public, anon, authenticated, service_role;
+
+-- PostgreSQL runs these BEFORE UPDATE triggers in alphabetical order.
+-- An explicit true must be checked before a field-only update can clear the flag.
+create trigger stukk_check_explicit_profile_completion
+  before update of onboarding_completed on public.profiles
+  for each row execute function public.stukk_check_explicit_profile_completion();
+
 create function public.stukk_set_profile_updated_at()
 returns trigger
 language plpgsql
@@ -72,11 +95,17 @@ security invoker
 set search_path = ''
 as $$
 begin
+  if old.onboarding_completed and new.onboarding_completed and pg_catalog.num_nonnulls(
+    new.display_name, new.university_id, new.study_city_id, new.target_city_id
+  ) <> 4 then
+    new.onboarding_completed := false;
+  end if;
   new.updated_at := pg_catalog.statement_timestamp();
   return new;
 end;
 $$;
 
+-- EXECUTE is checked when the trigger is defined. Row updates invoke it as the caller.
 revoke execute on function public.stukk_set_profile_updated_at()
   from public, anon, authenticated, service_role;
 

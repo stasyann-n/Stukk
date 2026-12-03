@@ -77,8 +77,29 @@ test('profile migration and client permissions in PostgreSQL', async (t) => {
       returning id, onboarding_completed, updated_at > created_at as timestamp_advanced
     `, [fields.university_id, fields.study_city_id, fields.target_city_id])
     assert.deepEqual(completed.rows, [{ id: a, onboarding_completed: true, timestamp_advanced: true }])
-    await assert.rejects(db.query('update public.profiles set target_city_id = null'), invalid)
-    await db.query('update public.profiles set target_city_id = null, onboarding_completed = false')
+  })
+
+  await t.test('clearing any required field reopens the draft unless completion is explicit', async () => {
+    await asUser(a)
+    const fields = { display_name: 'Тест А', university_id: '41', study_city_id: city, target_city_id: target }
+    for (const [column, value] of Object.entries(fields)) {
+      const saved = (await db.query('select updated_at from public.profiles')).rows[0]
+      await assert.rejects(db.query(
+        `update public.profiles set ${column} = null, onboarding_completed = true`,
+      ), invalid)
+      assert.deepEqual((await db.query(
+        `select ${column}, onboarding_completed, updated_at from public.profiles`,
+      )).rows, [{ [column]: value, onboarding_completed: true, updated_at: saved.updated_at }])
+
+      assert.deepEqual((await db.query(
+        `update public.profiles set ${column} = null returning ${column}, onboarding_completed`,
+      )).rows, [{ [column]: null, onboarding_completed: false }])
+      await db.query(`update public.profiles set ${column} = $1`, [value])
+      assert.deepEqual((await db.query('select onboarding_completed from public.profiles')).rows, [
+        { onboarding_completed: false },
+      ])
+      await db.query('update public.profiles set onboarding_completed = true')
+    }
   })
 
   await t.test('isolates accounts and denies system fields, direct writes and trigger execution', async () => {
@@ -95,6 +116,7 @@ test('profile migration and client permissions in PostgreSQL', async (t) => {
     await assert.rejects(db.query('delete from public.profiles'), denied)
     await assert.rejects(db.query('select public.stukk_create_profile_for_user()'), denied)
     await assert.rejects(db.query('select public.stukk_set_profile_updated_at()'), denied)
+    await assert.rejects(db.query('select public.stukk_check_explicit_profile_completion()'), denied)
 
     await asUser(b)
     assert.deepEqual((await db.query('select id, display_name from public.profiles')).rows, [{ id: b, display_name: null }])

@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { cityOptions, findCityByName, universityById, universityOptions, type CatalogOption } from '../data/catalogs'
-import { getOwnProfile, updateOwnProfile } from '../data/profiles'
+import { getOwnProfile, hasRequiredProfileFields, updateOwnProfile } from '../data/profiles'
 import type { Profile, ProfileFields } from '../types/profile'
 
 function profileError(error: unknown) {
@@ -35,6 +35,7 @@ export default function ProfileTest({ userId }: { userId: string }) {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
+  const [completionChoice, setCompletionChoice] = useState<boolean>()
 
   useEffect(() => {
     const controller = new AbortController()
@@ -45,7 +46,7 @@ export default function ProfileTest({ userId }: { userId: string }) {
     return () => controller.abort()
   }, [userId, attempt])
 
-  function change(fields: Partial<ProfileFields>) {
+  function change(fields: Partial<Omit<ProfileFields, 'onboarding_completed'>>) {
     setProfile((current) => current && { ...current, ...fields })
     setError('')
     setNotice('')
@@ -58,7 +59,8 @@ export default function ProfileTest({ userId }: { userId: string }) {
     setError('')
     setNotice('')
     try {
-      setProfile(await updateOwnProfile(userId, profile))
+      setProfile(await updateOwnProfile(userId, { ...profile, onboarding_completed: completionChoice }))
+      setCompletionChoice(undefined)
       setNotice('Профіль збережено.')
     } catch (error) {
       setError(profileError(error))
@@ -92,8 +94,12 @@ export default function ProfileTest({ userId }: { userId: string }) {
         <ProfileSelect label="Місто пошуку житла" value={profile.target_city_id} options={cityOptions}
           onChange={(id) => change({ target_city_id: id })} />
         <label className="auth-checkbox">
-          <input type="checkbox" checked={profile.onboarding_completed}
-            onChange={(event) => change({ onboarding_completed: event.target.checked })} />
+          <input type="checkbox" checked={completionChoice ?? (profile.onboarding_completed && hasRequiredProfileFields(profile))}
+            onChange={(event) => {
+              setCompletionChoice(event.target.checked)
+              setError('')
+              setNotice('')
+            }} />
           Позначити анкету завершеною
         </label>
         <button type="submit">{saving ? 'Зберігаємо…' : 'Зберегти профіль'}</button>
