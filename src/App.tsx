@@ -1,25 +1,133 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { BottomNav } from './components/Navigation'
+import { accountProfilePatch, accountStudentProfile } from './data/account-profile'
 import { add, applyToGroup, decideApplication, knock, leaveGroup, newId, removeMember, setGroupColor, toggle, upsertGroup } from './data/actions'
+import { signOut } from './data/auth'
 import { demoProfile, freshDemo, groupKey, me, personalKey, sampleDemo, studentById } from './data/demo'
+import { getProfile, hasRequiredProfileFields, updateProfile } from './data/profiles'
 import { readDemo, saveDemo } from './data/storage'
+import AuthPage, { AuthLinkPage } from './pages/AuthPage'
 import ChatPage, { ChatsPage } from './pages/ChatPage'
 import DoorsPage from './pages/DoorsPage'
 import GroupsPage, { GroupPage } from './pages/GroupsPage'
 import HomePage from './pages/HomePage'
 import ProfilePage, { OwnProfilePage } from './pages/ProfilePage'
 import RulesPage, { FinishedPage } from './pages/RulesPage'
+import type { CurrentUser, ProfilePatch } from './types/api'
 import type { Group, StudentProfile } from './types/demo'
+import type { Profile } from './types/profile'
+import { useAccountSession } from './useAccountSession'
 
 const readRoute = () => window.location.hash.slice(1)
 const go = (route: string) => { window.location.hash = route }
 
 export default function App() {
+  const path = window.location.pathname
+  if (path === '/auth/callback' || path === '/auth/callback/') return <AuthLinkPage recovery={false} />
+  if (path === '/reset-password' || path === '/reset-password/') return <AuthLinkPage recovery />
+  return <SessionWorkspace />
+}
+
+function SessionWorkspace() {
+  const { user, checking, sessionError, acceptUser } = useAccountSession()
+  if (user) {
+    return <AccountWorkspace key={user.id} user={user} onSignedOut={() => { acceptUser(null); go('home') }} />
+  }
+
+  return <Workspace checking={checking} sessionError={sessionError} onSignedIn={(user) => { acceptUser(user); go('me') }} />
+}
+
+type AccountControls = {
+  user: CurrentUser
+  profile: Profile
+  onSaved: (profile: Profile) => void
+  onSignOut: () => void
+  signingOut: boolean
+  signOutError: string
+}
+
+function AccountWorkspace({ user, onSignedOut }: { user: CurrentUser; onSignedOut: () => void }) {
+  const [profile, setProfile] = useState<Profile | null>(null)
+  const [loadError, setLoadError] = useState('')
+  const [signOutError, setSignOutError] = useState('')
+  const [signingOut, setSigningOut] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  // A sign-out started by this workspace must not navigate after another account takes over.
+  const mounted = useRef(false)
+  useLayoutEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false }
+  }, [])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    void getProfile({ signal: controller.signal }).then((result) => {
+      if (controller.signal.aborted) return
+      if (!result.ok) setLoadError(result.error.message)
+      else if (result.data.id === user.id) setProfile(result.data)
+      else setLoadError('Акаунт змінився. Увійди ще раз і повтори.')
+    })
+    return () => controller.abort()
+  }, [user.id, attempt])
+
+  async function leaveAccount() {
+    if (signingOut) return
+    setSigningOut(true)
+    setSignOutError('')
+    const result = await signOut()
+    if (!mounted.current) return
+    if (result.ok) onSignedOut()
+    else {
+      setSignOutError(result.error.message)
+      setSigningOut(false)
+    }
+  }
+
+  if (!profile) {
+    return <main className="screen detail-page stack">
+      <h1>Твій профіль</h1>
+      {loadError ? <>
+        <p className="conflict" role="alert">{loadError}</p>
+        <button type="button" className="button button--primary" onClick={() => {
+          setLoadError('')
+          setAttempt((current) => current + 1)
+        }}>Спробувати ще раз</button>
+      </> : <p role="status">Завантажуємо профіль…</p>}
+      {signOutError && <p className="conflict" role="alert">{signOutError}</p>}
+      <button type="button" className="button button--secondary" onClick={leaveAccount} disabled={signingOut}>Вийти з акаунта</button>
+    </main>
+  }
+
+  return <Workspace account={{ user, profile, onSaved: setProfile, onSignOut: leaveAccount, signingOut, signOutError }} />
+}
+
+function Workspace({ account, checking, sessionError, onSignedIn }: {
+  account?: AccountControls
+  checking?: boolean
+  sessionError?: string
+  onSignedIn?: (user: CurrentUser) => void
+}) {
   const [route, setRoute] = useState(readRoute)
-  const [state, setState] = useState(readDemo)
+  const [localState, setState] = useState(() => readDemo(account?.user.id))
+  const [profileDraft, setProfileDraft] = useState<ProfilePatch>({})
+  const [profileBusy, setProfileBusy] = useState(false)
+  const [profileError, setProfileError] = useState('')
+  const [profileNotice, setProfileNotice] = useState('')
   const [colorPromptId, setColorPromptId] = useState<string>()
   const [page, id, section, parent] = route.split('/')
+  const state = account ? {
+    ...localState,
+    profile: accountStudentProfile(localState.profile, account.profile, profileDraft),
+    completed: account.profile.onboarding_completed,
+  } : localState
   const { profile } = state
+  const userId = account?.user.id
+  const mounted = useRef(false)
+
+  useLayoutEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false }
+  }, [])
 
   useEffect(() => {
     function navigate() {
@@ -30,9 +138,14 @@ export default function App() {
     return () => window.removeEventListener('hashchange', navigate)
   }, [])
 
-  useEffect(() => { saveDemo(state) }, [state])
+  useEffect(() => { saveDemo(localState, userId) }, [localState, userId])
 
   function changeProfile(patch: Partial<StudentProfile>) {
+    if (account) {
+      setProfileDraft((current) => ({ ...current, ...accountProfilePatch(patch) }))
+      setProfileError('')
+      setProfileNotice('')
+    }
     setState((current) => ({ ...current, profile: { ...current.profile, ...patch } }))
   }
 
@@ -42,8 +155,43 @@ export default function App() {
   }
 
   function finishProfile() {
+    if (account) {
+      void saveAccountProfile(true)
+      return
+    }
     setState((current) => ({ ...current, step: 0, completed: true, profile: { ...current.profile, name: current.profile.name.trim() } }))
     go(id === 'edit' ? 'me' : 'ready')
+  }
+
+  async function saveAccountProfile(complete: boolean) {
+    if (!account || profileBusy) return
+    const patch: ProfilePatch = { ...profileDraft }
+    const completingDraft = complete && !account.profile.onboarding_completed
+    if (completingDraft && !hasRequiredProfileFields({ ...account.profile, ...patch })) {
+      setProfileError('Заповни ім’я, університет, місто навчання та місто пошуку житла.')
+      return
+    }
+    if (completingDraft) patch.onboarding_completed = true
+    if (Object.keys(patch).length) {
+      setProfileBusy(true)
+      setProfileError('')
+      setProfileNotice('')
+      const result = await updateProfile(patch, { expectedUser: account.user })
+      if (!mounted.current) return
+      setProfileBusy(false)
+      if (!result.ok) {
+        setProfileError(result.error.message)
+        return
+      }
+      account.onSaved(result.data)
+      setProfileDraft({})
+    }
+    if (complete) {
+      setState((current) => ({ ...current, step: 0 }))
+      if (readRoute() === route) go(id === 'edit' ? 'me' : 'ready')
+    } else {
+      setProfileNotice('Зміни збережено.')
+    }
   }
 
   function onKnock(studentId: string) {
@@ -78,11 +226,16 @@ export default function App() {
   let content: ReactNode
   let active: string | undefined
 
-  if (page === 'rules' || (!state.completed && page && page !== 'home' && page !== 'me')) {
+  if (page === 'auth' && onSignedIn) {
+    const mode = id === 'sign-up' || id === 'recover' ? id : 'sign-in'
+    content = <AuthPage key={mode} mode={mode} onSignedIn={onSignedIn} />
+  } else if (page === 'rules' || (!state.completed && page && page !== 'home' && page !== 'me' && page !== 'auth')) {
     const editing = id === 'edit' && state.completed
     content = <RulesPage profile={profile} step={state.step} editing={editing} onChange={changeProfile}
       onStep={(step) => setState((current) => ({ ...current, step }))}
-      onFinish={finishProfile} />
+      onFinish={finishProfile} account={account ? {
+        busy: profileBusy, error: profileError, notice: profileNotice, onSave: () => { void saveAccountProfile(false) },
+      } : undefined} />
   } else {
     switch (page) {
       case 'ready':
@@ -149,11 +302,13 @@ export default function App() {
       case 'me':
         active = 'me'
         content = <OwnProfilePage state={state} onChange={changeProfile} onVerify={() => changeProfile({ verified: true })}
+          account={account}
           onUnblock={(studentId) => setState((current) => ({ ...current, blocked: current.blocked.filter((item) => item !== studentId) }))}
-          onReset={() => { setState(freshDemo()); setColorPromptId(undefined); go('home') }} />
+          onReset={() => { setState(freshDemo()); setProfileDraft({}); setColorPromptId(undefined); go('home') }} />
         break
       default:
-        content = <HomePage hasProfile={state.completed} hasDraft={Boolean(profile.name || profile.age || state.step)} onDemo={openDemo} />
+        content = <HomePage hasProfile={state.completed} hasDraft={Boolean(profile.name || profile.age || state.step)}
+          onDemo={account ? undefined : openDemo} account={Boolean(account)} checking={checking} sessionError={sessionError} />
     }
   }
 

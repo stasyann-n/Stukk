@@ -7,8 +7,8 @@ function toCurrentUser(user: User): CurrentUser {
   return { id: user.id, email: user.email ?? null, emailConfirmed: Boolean(user.email_confirmed_at) }
 }
 
-function authRedirect(path: string | undefined): string {
-  const route = path?.trim() || '/auth-test.html'
+function authRedirect(path: string | undefined, fallback: string): string {
+  const route = path?.trim() || (window.location.pathname === '/auth-test.html' ? '/auth-test.html' : fallback)
   const url = new URL(route, window.location.origin)
   if (!route.startsWith('/') || url.origin !== window.location.origin || url.search || url.hash) {
     throw new ApiRequestError('configuration')
@@ -21,7 +21,7 @@ export function signUp(credentials: Credentials): Promise<ApiResult<SignUpOutcom
     const { data, error } = await getSupabaseClient().auth.signUp({
       email: credentials.email.trim(),
       password: credentials.password,
-      options: { emailRedirectTo: authRedirect(import.meta.env.VITE_AUTH_CONFIRMATION_PATH) },
+      options: { emailRedirectTo: authRedirect(import.meta.env.VITE_AUTH_CONFIRMATION_PATH, '/auth/callback') },
     })
     if (error) throw error
     return data.session
@@ -50,7 +50,7 @@ export function signOut(): Promise<ApiResult<null>> {
 
 export function resetPassword({ email }: { email: string }): Promise<ApiResult<null>> {
   return apiResult(async () => {
-    const redirectTo = authRedirect(import.meta.env.VITE_AUTH_RECOVERY_PATH)
+    const redirectTo = authRedirect(import.meta.env.VITE_AUTH_RECOVERY_PATH, '/reset-password')
     const { error } = await getSupabaseClient().auth.resetPasswordForEmail(email.trim(), { redirectTo })
     if (error) throw error
     return null

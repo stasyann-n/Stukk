@@ -100,6 +100,12 @@ test('frontend API with the Supabase SDK and simulated HTTP responses', async (t
     assert.deepEqual(calls.at(-1).body, { display_name: 'Нове', target_city_id: null })
     assert.equal(calls.at(-1).query.get('id'), 'eq.' + user.id)
     assert.deepEqual(updated, ok({ ...profile, display_name: 'Нове', target_city_id: null, onboarding_completed: false }))
+    const beforeAccountSwitch = calls.filter(({ method }) => method === 'PATCH').length
+    const stale = await profiles.updateProfile({ display_name: 'Чернетка іншого акаунта' }, {
+      expectedUser: { ...publicUser, id: '00000000-0000-4000-8000-000000000002' },
+    })
+    assert.equal(codeOf(stale), 'unauthenticated')
+    assert.equal(calls.filter(({ method }) => method === 'PATCH').length, beforeAccountSwitch)
     assert.equal(codeOf(await profiles.updateProfile({})), 'validation')
     assert.equal(codeOf(await profiles.updateProfile({ target_city_id: null, onboarding_completed: true })), 'validation')
     profileFailure = 'PGRST116'

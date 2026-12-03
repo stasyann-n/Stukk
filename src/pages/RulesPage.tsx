@@ -6,7 +6,7 @@ import { ProfileFacts, ProfileIntro } from '../components/Student'
 import { toggle } from '../data/actions'
 import BudgetSlider from '../components/BudgetSlider'
 import { CityPicker, DistrictPicker, UniversityPicker } from '../components/CatalogPicker'
-import { cityById } from '../data/catalogs'
+import { cityById, findCityByName } from '../data/catalogs'
 import { criteria, household, interests, living, rhythm, type Prompt } from '../data/questions'
 import type { Criterion, StudentProfile } from '../types/demo'
 
@@ -37,9 +37,10 @@ export function FinishedPage() {
   </main>
 }
 
-export default function RulesPage({ profile, step, editing, onChange, onStep, onFinish }: {
+export default function RulesPage({ profile, step, editing, onChange, onStep, onFinish, account }: {
   profile: StudentProfile; step: number; editing: boolean; onChange: (patch: Partial<StudentProfile>) => void;
   onStep: (step: number) => void; onFinish: () => void
+  account?: { busy: boolean; error: string; notice: string; onSave: () => void }
 }) {
   const [preview, setPreview] = useState(false)
   const [direction, setDirection] = useState('forward')
@@ -85,13 +86,13 @@ export default function RulesPage({ profile, step, editing, onChange, onStep, on
 
   return <main className="screen survey">
     <header className="survey__header">
-      <button type="button" className="back-link" aria-label="Назад" onClick={() => step > 0 ? changeStep(step - 1) : window.location.hash = editing ? 'me' : 'home'}><Icon name="back" /></button>
+      <button type="button" className="back-link" aria-label="Назад" disabled={account?.busy} onClick={() => step > 0 ? changeStep(step - 1) : window.location.hash = editing ? 'me' : 'home'}><Icon name="back" /></button>
       <Progress step={step + 1} total={steps.length} />
     </header>
     <h1 ref={heading} tabIndex={-1}>{steps[step][0]}</h1>
     <p className="muted survey__hint">{steps[step][1]} {step > 0 && 'Відповідай тільки на те, чим хочеш поділитися.'}</p>
-    <form className="survey__form" onSubmit={next}>
-      <div className={`survey__content survey__content--${direction}`} key={step}>
+    <form className="survey__form" onSubmit={next} aria-busy={account?.busy}>
+      <div className={`survey__content survey__content--${direction}`} key={step} inert={account?.busy}>
         {step === 0 && <>
           <div className="fields-pair">
             <label className="field">Ім’я
@@ -99,18 +100,27 @@ export default function RulesPage({ profile, step, editing, onChange, onStep, on
                 onChange={(event) => { onChange({ name: event.target.value }); setInvalidName(false) }} />
               {invalidName && <span className="conflict">Вкажи ім’я.</span>}
             </label>
-            <label className="field">Вік<input required type="number" min="16" max="99" value={profile.age} onChange={(event) => onChange({ age: event.target.value })} /></label>
+            <label className="field">Вік<input required={!account} type="number" min="16" max="99" value={profile.age} onChange={(event) => onChange({ age: event.target.value })} /></label>
           </div>
 
           <div className="stack">
-            <UniversityPicker value={profile.universityId} onChange={(university) => onChange({
-              universityId: university?.id, university: university?.name ?? '', city: university?.city ?? '',
-            })} />
-            {profile.universityId && <p className="muted">Місто навчання · {profile.city}</p>}
+            <UniversityPicker value={profile.universityId} onChange={(university) => {
+              if (!account) {
+                onChange({ universityId: university?.id, university: university?.name ?? '', city: university?.city ?? '' })
+                return
+              }
+              const suggested = university && !profile.studyCityId ? findCityByName(university.city) : undefined
+              onChange({ universityId: university?.id, ...(suggested ? { studyCityId: suggested.id } : {}) })
+            }} />
+            {account ? <CityPicker label="Місто навчання" value={profile.studyCityId}
+              onChange={(city) => onChange({ studyCityId: city?.id })} />
+              : profile.universityId && <p className="muted">Місто навчання · {profile.city}</p>}
             {!profile.universityId && profile.university && <p className="muted">
               Раніше збережено: {profile.university}. Щоб оновити запис, обери заклад із довідника.
             </p>}
-            <p className="muted">Доступна перевірена вибірка ЄДЕБО. Якщо твого закладу немає, продовж без вибору.</p>
+            <p className="muted">{account
+              ? 'Для завершення анкети обери заклад із довідника. Якщо твого закладу немає, збережи чернетку.'
+              : 'Доступна перевірена вибірка ЄДЕБО. Якщо твого закладу немає, продовж без вибору.'}</p>
           </div>
           <div className="fields-pair">
             <label className="field">Спеціальність<input maxLength={70} value={profile.major} onChange={(event) => onChange({ major: event.target.value })} /></label>
@@ -124,7 +134,7 @@ export default function RulesPage({ profile, step, editing, onChange, onStep, on
         {step === 2 && questions(household)}
         {step === 3 && questions(living)}
         {step === 4 && <>
-          <CityPicker label="Бажане місто" value={profile.targetCityId} onChange={(city) => onChange({
+          <CityPicker label={account ? 'Місто пошуку житла' : 'Бажане місто'} value={profile.targetCityId} onChange={(city) => onChange({
             targetCity: city?.name ?? '', targetCityId: city?.id, districts: [],
           })} />
           {!profile.targetCityId && profile.targetCity && <p className="muted">Раніше збережене місто: {profile.targetCity}</p>}
@@ -162,9 +172,14 @@ export default function RulesPage({ profile, step, editing, onChange, onStep, on
           <button type="button" className="button button--secondary" onClick={() => setPreview(true)}>Попередній перегляд</button>
         </>}
       </div>
+      {account?.error && <p className="conflict" role="alert">{account.error}</p>}
+      {account?.notice && <p role="status">{account.notice}</p>}
       <footer className="survey__actions">
-        {step > 0 && <button type="button" className="button button--secondary" onClick={() => changeStep(step - 1)}>Назад</button>}
-        <button type="submit" className="button button--primary">{step === 5 ? editing ? 'Зберегти профіль' : 'Готово' : 'Далі'}</button>
+        {step > 0 && <button type="button" className="button button--secondary" disabled={account?.busy} onClick={() => changeStep(step - 1)}>Назад</button>}
+        <button type="submit" className="button button--primary" disabled={account?.busy}>{step === 5 ? editing ? 'Зберегти профіль' : 'Готово' : 'Далі'}</button>
+        {account && <button type="button" className="button button--plain" disabled={account.busy} onClick={account.onSave}>
+          {account.busy ? 'Зберігаємо…' : 'Зберегти зміни'}
+        </button>}
       </footer>
     </form>
     {preview && <Modal title="Попередній перегляд" onClose={() => setPreview(false)}>
