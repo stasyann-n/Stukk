@@ -1,24 +1,139 @@
-import { isAuthError } from '@supabase/supabase-js'
+import type { User } from '@supabase/supabase-js'
+import type { ApiResult, AuthCallbackOutcome, AuthChange, Credentials, CurrentUser, SignUpOutcome } from '../types/api'
+import { ApiRequestError, apiResult, failure } from './api-errors'
+import { getSupabaseClient } from './supabase'
 
-export function authErrorMessage(error: unknown): string {
-  if (isAuthError(error)) {
-    if (error.status === 429) return 'Забагато спроб. Зачекайте й повторіть.'
+function toCurrentUser(user: User): CurrentUser {
+  return { id: user.id, email: user.email ?? null, emailConfirmed: Boolean(user.email_confirmed_at) }
+}
 
-    switch (error.code) {
-      case 'invalid_credentials':
-        return 'Перевірте email і пароль.'
-      case 'email_not_confirmed':
-        return 'Спочатку підтвердьте email за посиланням із листа.'
-      case 'weak_password':
-        return 'Цей пароль не відповідає вимогам безпеки. Оберіть надійніший.'
-      case 'same_password':
-        return 'Новий пароль має відрізнятися від поточного.'
-    }
+function authRedirect(path: string | undefined): string {
+  const route = path?.trim() || '/auth-test.html'
+  const url = new URL(route, window.location.origin)
+  if (!route.startsWith('/') || url.origin !== window.location.origin || url.search || url.hash) {
+    throw new ApiRequestError('configuration')
+  }
+  return url.href
+}
 
-    if (error.name === 'AuthRetryableFetchError') {
-      return 'Supabase тимчасово недоступний. Перевірте з’єднання й повторіть.'
-    }
+export function signUp(credentials: Credentials): Promise<ApiResult<SignUpOutcome>> {
+  return apiResult(async () => {
+    const { data, error } = await getSupabaseClient().auth.signUp({
+      email: credentials.email.trim(),
+      password: credentials.password,
+      options: { emailRedirectTo: authRedirect(import.meta.env.VITE_AUTH_CONFIRMATION_PATH) },
+    })
+    if (error) throw error
+    return data.session
+      ? { status: 'signed_in', user: toCurrentUser(data.session.user) }
+      : { status: 'confirmation_required' }
+  })
+}
+
+export function signIn(credentials: Credentials): Promise<ApiResult<CurrentUser>> {
+  return apiResult(async () => {
+    const { data, error } = await getSupabaseClient().auth.signInWithPassword({
+      email: credentials.email.trim(), password: credentials.password,
+    })
+    if (error) throw error
+    return toCurrentUser(data.user)
+  })
+}
+
+export function signOut(): Promise<ApiResult<null>> {
+  return apiResult(async () => {
+    const { error } = await getSupabaseClient().auth.signOut({ scope: 'local' })
+    if (error) throw error
+    return null
+  })
+}
+
+export function resetPassword({ email }: { email: string }): Promise<ApiResult<null>> {
+  return apiResult(async () => {
+    const redirectTo = authRedirect(import.meta.env.VITE_AUTH_RECOVERY_PATH)
+    const { error } = await getSupabaseClient().auth.resetPasswordForEmail(email.trim(), { redirectTo })
+    if (error) throw error
+    return null
+  })
+}
+
+export function updatePassword({ password }: { password: string }): Promise<ApiResult<null>> {
+  return apiResult(async () => {
+    const { error } = await getSupabaseClient().auth.updateUser({ password })
+    if (error) throw error
+    return null
+  })
+}
+
+export function getCurrentUser(): Promise<ApiResult<CurrentUser | null>> {
+  return apiResult(async () => {
+    const { data, error } = await getSupabaseClient().auth.getUser()
+    if (error?.name === 'AuthSessionMissingError') return null
+    if (error) throw error
+    return data.user ? toCurrentUser(data.user) : null
+  })
+}
+
+export function subscribeToAuthChanges(listener: (change: AuthChange) => void): ApiResult<() => void> {
+  try {
+    let active = true
+    const { data: { subscription } } = getSupabaseClient().auth.onAuthStateChange((event, session) => {
+      if (event === 'MFA_CHALLENGE_VERIFIED') return
+      const change: AuthChange = { event, user: session ? toCurrentUser(session.user) : null }
+      // Let the SDK finish its auth callback before consumers make other SDK calls.
+      setTimeout(() => { if (active) listener(change) }, 0)
+    })
+    return { ok: true, data: () => { active = false; subscription.unsubscribe() } }
+  } catch (error) {
+    return failure(error)
+  }
+}
+
+const callbackErrors = ['error', 'error_code', 'error_description']
+const pendingCallbacks = new Map<string, Promise<ApiResult<AuthCallbackOutcome>>>()
+
+export function handleAuthCallback(): Promise<ApiResult<AuthCallbackOutcome>> {
+  if (typeof window === 'undefined') return Promise.resolve(failure(new ApiRequestError('configuration')))
+
+  const url = new URL(window.location.href)
+  const href = url.href
+  const pending = pendingCallbacks.get(href)
+  if (pending) return pending
+  const code = url.searchParams.get('code')
+  const fragment = new URLSearchParams(url.hash.slice(1))
+  const rejected = callbackErrors.some((key) => url.searchParams.has(key) || fragment.has(key))
+    || fragment.has('access_token') || fragment.has('refresh_token')
+
+  if (!rejected && !url.searchParams.has('code')) {
+    return Promise.resolve({ ok: true, data: { status: 'no_callback' } })
   }
 
-  return 'Не вдалося виконати дію. Перевірте з’єднання й повторіть.'
+  const result = apiResult<AuthCallbackOutcome>(async () => {
+    if (rejected || !code) throw new ApiRequestError('invalid_callback')
+    const auth = getSupabaseClient().auth
+    let recovery = false
+    const { data: { subscription } } = auth.onAuthStateChange((event) => {
+      if (event === 'PASSWORD_RECOVERY') recovery = true
+    })
+    try {
+      const { data, error } = await auth.exchangeCodeForSession(code)
+      if (error) {
+        const { error: mapped } = failure(error)
+        if (mapped.code === 'network' || mapped.code === 'rate_limited') throw error
+        throw new ApiRequestError('invalid_callback')
+      }
+      return { status: recovery ? 'password_recovery' : 'signed_in', user: toCurrentUser(data.user) }
+    } finally {
+      subscription.unsubscribe()
+    }
+  }).finally(() => {
+    pendingCallbacks.delete(href)
+    if (window.location.href !== href) return
+    url.searchParams.delete('code')
+    for (const key of callbackErrors) url.searchParams.delete(key)
+    if (rejected) url.hash = ''
+    window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash)
+  }).catch(failure)
+  pendingCallbacks.set(href, result)
+  return result
 }

@@ -1,9 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
-import type { SupabaseClient, User } from '@supabase/supabase-js'
 import ProfileTest from './components/ProfileTest'
-import { authErrorMessage } from './data/auth'
-import { getSupabaseClient } from './data/supabase'
+import { getCurrentUser, handleAuthCallback, resetPassword, signIn, signOut, signUp, subscribeToAuthChanges, updatePassword } from './data/auth'
+import type { ApiResult, CurrentUser } from './types/api'
 import './styles/auth-test.css'
 
 type Mode = 'sign-in' | 'sign-up' | 'reset' | 'update'
@@ -15,8 +14,8 @@ const labels: Record<Mode, string> = {
   update: 'Зберегти новий пароль',
 }
 
-function AuthTest({ auth }: { auth: SupabaseClient['auth'] }) {
-  const [user, setUser] = useState<User | null>(null)
+function AuthTest() {
+  const [user, setUser] = useState<CurrentUser | null>(null)
   const [mode, setMode] = useState<Mode>('sign-in')
   const [loading, setLoading] = useState(true)
   const [pending, setPending] = useState(false)
@@ -25,8 +24,11 @@ function AuthTest({ auth }: { auth: SupabaseClient['auth'] }) {
 
   useEffect(() => {
     let active = true
-    const { data: { subscription } } = auth.onAuthStateChange((event, session) => {
-      setUser(session?.user ?? null)
+    let authChanged = false
+    const subscription = subscribeToAuthChanges(({ event, user }) => {
+      if (event === 'INITIAL_SESSION') return
+      authChanged = true
+      setUser(user)
       if (event === 'PASSWORD_RECOVERY') {
         setMode('update')
         setNotice('Введіть новий пароль.')
@@ -35,42 +37,35 @@ function AuthTest({ auth }: { auth: SupabaseClient['auth'] }) {
     })
 
     async function initialize() {
-      const url = new URL(window.location.href)
-      const fragment = new URLSearchParams(url.hash.slice(1))
-      const code = url.searchParams.get('code')
-      const callbackFailed = ['error', 'error_code', 'error_description'].some(
-        (name) => url.searchParams.has(name) || fragment.has(name),
-      )
-
-      try {
-        if (callbackFailed || code) {
-          window.history.replaceState(window.history.state, '', url.pathname)
-        }
-        if (callbackFailed) {
-          setError('Посилання недійсне або прострочене. Запросіть новий лист.')
-        } else if (code) {
-          const { error } = await auth.exchangeCodeForSession(code)
-          if (error && active) {
-            setError('Не вдалося відкрити посилання. Відкрийте його в браузері, де зробили запит, або запросіть новий лист.')
-          }
-        }
-
-        const { data, error } = await auth.getSession()
-        if (error) throw error
-        if (active) setUser(data.session?.user ?? null)
-      } catch (error) {
-        if (active) setError(authErrorMessage(error))
-      } finally {
-        if (active) setLoading(false)
+      if (!subscription.ok) {
+        setError(subscription.error.message)
+        setLoading(false)
+        return
       }
+      const callback = await handleAuthCallback()
+      if (!active) return
+      if (!callback.ok) setError(callback.error.message)
+      if (callback.ok && callback.data.status !== 'no_callback') {
+        setUser(callback.data.user)
+        if (callback.data.status === 'password_recovery') {
+          setMode('update')
+          setNotice('Введіть новий пароль.')
+        }
+      } else {
+        const current = await getCurrentUser()
+        if (!active) return
+        if (!authChanged && current.ok) setUser(current.data)
+        if (!current.ok && callback.ok) setError(current.error.message)
+      }
+      setLoading(false)
     }
 
     void initialize()
     return () => {
       active = false
-      subscription.unsubscribe()
+      if (subscription.ok) subscription.data()
     }
-  }, [auth])
+  }, [])
 
   function changeMode(next: Mode) {
     setMode(next)
@@ -78,14 +73,14 @@ function AuthTest({ auth }: { auth: SupabaseClient['auth'] }) {
     setError('')
   }
 
-  async function run(action: () => Promise<void>) {
+  async function run<T>(action: () => Promise<ApiResult<T>>, onSuccess: (data: T) => void) {
     setPending(true)
     setError('')
     setNotice('')
     try {
-      await action()
-    } catch (error) {
-      setError(authErrorMessage(error))
+      const result = await action()
+      if (result.ok) onSuccess(result.data)
+      else setError(result.error.message)
     } finally {
       setPending(false)
     }
@@ -95,46 +90,35 @@ function AuthTest({ auth }: { auth: SupabaseClient['auth'] }) {
     event.preventDefault()
     const form = event.currentTarget
     const fields = new FormData(form)
-    const email = String(fields.get('email') ?? '').trim()
+    const email = String(fields.get('email') ?? '')
     const password = String(fields.get('password') ?? '')
-    const redirectTo = new URL(window.location.pathname, window.location.origin).href
 
-    void run(async () => {
-      switch (mode) {
-        case 'sign-up': {
-          const { data, error } = await auth.signUp({ email, password, options: { emailRedirectTo: redirectTo } })
-          if (error) throw error
-          if (!data.session) setNotice('Якщо реєстрацію прийнято, перевірте пошту й відкрийте посилання в цьому браузері.')
-          break
-        }
-        case 'sign-in': {
-          const { error } = await auth.signInWithPassword({ email, password })
-          if (error) throw error
-          break
-        }
-        case 'reset': {
-          const { error } = await auth.resetPasswordForEmail(email, { redirectTo })
-          if (error) throw error
+    switch (mode) {
+      case 'sign-up':
+        void run(() => signUp({ email, password }), (data) => {
+          if (data.status === 'confirmation_required') {
+            setNotice('Якщо реєстрацію прийнято, перевірте пошту й відкрийте посилання в цьому браузері.')
+          } else setUser(data.user)
+          form.reset()
+        })
+        break
+      case 'sign-in':
+        void run(() => signIn({ email, password }), (user) => { setUser(user); form.reset() })
+        break
+      case 'reset':
+        void run(() => resetPassword({ email }), () => {
           setNotice('Якщо акаунт існує, надійде лист. Відкрийте посилання в цьому браузері.')
-          break
-        }
-        case 'update': {
-          const { error } = await auth.updateUser({ password })
-          if (error) throw error
+          form.reset()
+        })
+        break
+      case 'update':
+        void run(() => updatePassword({ password }), () => {
           setMode('sign-in')
           setNotice('Пароль оновлено.')
-          break
-        }
-      }
-      form.reset()
-    })
-  }
-
-  function signOut() {
-    void run(async () => {
-      const { error } = await auth.signOut({ scope: 'local' })
-      if (error) throw error
-    })
+          form.reset()
+        })
+        break
+    }
   }
 
   const editingPassword = Boolean(user) && mode === 'update'
@@ -151,11 +135,11 @@ function AuthTest({ auth }: { auth: SupabaseClient['auth'] }) {
               <p>ID користувача: <code>{user.id}</code></p>
               <div className="auth-actions">
                 {!editingPassword && <button disabled={pending} onClick={() => changeMode('update')}>Змінити пароль</button>}
-                <button disabled={pending} onClick={signOut}>Вийти</button>
+                <button disabled={pending} onClick={() => { void run(signOut, () => { setUser(null); setMode('sign-in') }) }}>Вийти</button>
               </div>
             </>
           )}
-          {user && !editingPassword && <ProfileTest key={user.id} userId={user.id} />}
+          {user && !editingPassword && <ProfileTest key={user.id} />}
           {(!user || editingPassword) && (
             <form key={mode} onSubmit={submit} aria-busy={pending}>
               <fieldset disabled={pending}>
@@ -188,18 +172,10 @@ function AuthTest({ auth }: { auth: SupabaseClient['auth'] }) {
   )
 }
 
-function authContent() {
-  try {
-    return <AuthTest auth={getSupabaseClient().auth} />
-  } catch (error) {
-    return <p role="alert">{error instanceof Error ? error.message : 'Перевірте налаштування Supabase.'}</p>
-  }
-}
-
 createRoot(document.getElementById('root')!).render(
   <main>
     <a href="./">До демо Stukk</a>
     <h1>Перевірка авторизації Stukk</h1>
-    {authContent()}
+    <AuthTest />
   </main>,
 )

@@ -71,6 +71,131 @@ console.table({
 
 Очікувані результати. Для читання й оновлення чужого рядка — `0`, для створення чужого профілю та змін системних полів — `42501`, для завершення неповної анкети — `23514`. Поверніться в Б й перевірте його дані. Тепер вийдіть з А кнопкою **Вийти** та в тій самій консолі виконайте `(await client.from('profiles').select('id')).error?.code`. Очікується `42501`. Якщо консоль скинула змінні, повторіть два рядки з `import` і створенням `client`.
 
+## API інтеграції для фронтенду
+
+Імпортуйте функції авторизації з `src/data/auth.ts`, профілів — із `src/data/profiles.ts`, а типи — із `src/types/api.ts` і `src/types/profile.ts`. Використовуйте одну спільну конфігурацію Supabase з `.env.local`. SDK зберігає сеанс і оновлює токени. Публічні функції повертають лише дані, потрібні інтерфейсу.
+
+| Функція | Параметри | Дані успішного результату |
+| --- | --- | --- |
+| `signUp` | `{ email, password }: Credentials` | `SignUpOutcome`: `{ status: 'confirmation_required' }` або `{ status: 'signed_in', user }` |
+| `signIn` | `{ email, password }: Credentials` | `CurrentUser` |
+| `signOut` | Без параметрів | `null`. Завершує поточний сеанс браузера. |
+| `resetPassword` | `{ email: string }` | `null`. Для повідомлення використовуйте «Якщо акаунт існує, надійде лист». |
+| `updatePassword` | `{ password: string }` | `null`. Потребує активного сеансу, зокрема після переходу з листа відновлення. |
+| `getCurrentUser` | Без параметрів | `CurrentUser \| null`. Перевіряє користувача через Supabase. |
+| `getProfile` | Необов’язково `{ signal?: AbortSignal }` | `Profile` поточного акаунта |
+| `updateProfile` | `patch: ProfilePatch` | Оновлений `Profile` зі статусом анкети й часом від бази |
+| `subscribeToAuthChanges` | `(change: AuthChange) => void` | Функція відписки. Це синхронний виклик, що повертає `ApiResult`. |
+| `handleAuthCallback` | Без параметрів, читає поточну адресу в браузері | `AuthCallbackOutcome` зі статусом `no_callback`, `signed_in` або `password_recovery`. Два останні також містять `user`. |
+
+Асинхронні функції повертають `Promise<ApiResult<T>>`. При успіху читайте `result.data` після перевірки `result.ok`. При помилці використовуйте `result.error.code` для логіки інтерфейсу, а `result.error.message` для повідомлення. Наприклад, `email_not_confirmed` підказує перевірити пошту, `unauthenticated` — відкрити вхід, `invalid_callback` — запросити новий лист. `getCurrentUser()` повертає успішний `null`, якщо сеансу немає. `getProfile()` у такому разі повертає `unauthenticated`. `CurrentUser` має поля `id`, `email` і `emailConfirmed`.
+
+`ProfilePatch` приймає лише `display_name`, `university_id`, `study_city_id`, `target_city_id` та `onboarding_completed`. Пропущене поле зберігає попереднє значення, а `null` очищає поле, яке допускає порожнє значення. Порожній PATCH повертає `validation`. При очищенні обов’язкового поля без передачі статусу база повертає анкету в чернетку. Явне `onboarding_completed: true` за неповних даних поверне `validation`. Власника профілю визначає поточний сеанс, а права перевіряє RLS.
+
+### Підключення екранів Стаса
+
+1. На формі реєстрації викликайте `signUp` і для `confirmation_required` покажіть нейтральне «Перевірте пошту». На формі входу використовуйте `signIn`, а для виходу — `signOut`.
+2. На старті застосунку завантажте поточного користувача. Підпишіться на події Auth із компонента або провайдера й відпишіться під час його демонтажу. Після зміни акаунта скиньте попередній профіль і викличте `getProfile` для нового. Після `updateProfile` оновіть стан об’єктом, який повернула база.
+3. На сторінках повернення з листа викличте `handleAuthCallback()`. Обробник вручну міняє PKCE-код на сеанс, прибирає параметри авторизації з адреси й повертає `invalid_callback` для простроченого або повторно використаного посилання. При `password_recovery` покажіть форму нового пароля й викличте `updatePassword` після її підтвердження. Посилання треба відкривати в тому самому профілі браузера, у якому зроблено запит.
+4. Поки використовуєте тимчасову сторінку, залиште `VITE_AUTH_CONFIRMATION_PATH` і `VITE_AUTH_RECOVERY_PATH` порожніми. Обидві адреси тоді ведуть на `/auth-test.html`. Після реалізації нових екранів задайте `VITE_AUTH_CONFIRMATION_PATH=/auth/callback` і `VITE_AUTH_RECOVERY_PATH=/reset-password`. Це шляхи в межах поточного домену. Перезапустіть Vite після зміни `.env.local`.
+5. У **Authentication → URL Configuration → Redirect URLs** для чинного тесту потрібен `http://localhost:5173/auth-test.html`. Після появи нових маршрутів додайте точні адреси `http://localhost:5173/auth/callback` і `http://localhost:5173/reset-password` для локальної розробки, а для розгорнутого сайту — відповідні HTTPS-адреси. **Site URL** ставте на головну адресу відповідного застосунку.
+
+Приклад для React. Тут початковий користувач завантажується через `getCurrentUser`, а підписка оновлює стан після подій SDK.
+
+```tsx
+useEffect(() => {
+  let active = true
+  let changed = false
+  const subscription = subscribeToAuthChanges(({ event, user }) => {
+    if (event === 'INITIAL_SESSION') return
+    changed = true
+    setUser(user)
+  })
+  if (!subscription.ok) setError(subscription.error.message)
+
+  void getCurrentUser().then((result) => {
+    if (!active || changed) return
+    if (result.ok) setUser(result.data)
+    else setError(result.error.message)
+  })
+
+  return () => {
+    active = false
+    if (subscription.ok) subscription.data()
+  }
+}, [])
+
+useEffect(() => {
+  setProfile(null)
+  if (!userId) return
+  const controller = new AbortController()
+  void getProfile({ signal: controller.signal }).then((result) => {
+    if (controller.signal.aborted) return
+    if (result.ok) setProfile(result.data)
+    else setError(result.error.message)
+  })
+  return () => controller.abort()
+}, [userId]) // userId — user?.id зі стану React, лише для повторного завантаження
+
+async function saveHousingCity(cityId: string | null) {
+  const result = await updateProfile({ target_city_id: cityId })
+  if (result.ok) setProfile(result.data)
+  else setError(result.error.message)
+}
+```
+
+Приклад обробників форм. `showError` і `showNotice` тут оновлюють стан повідомлень React.
+
+```tsx
+async function register(email: string, password: string) {
+  const result = await signUp({ email, password })
+  if (!result.ok) return showError(result.error.message)
+  if (result.data.status === 'confirmation_required') showNotice('Перевірте пошту.')
+  else setUser(result.data.user)
+}
+
+async function login(email: string, password: string) {
+  const result = await signIn({ email, password })
+  if (!result.ok) return showError(result.error.message)
+  setUser(result.data)
+}
+
+async function logout() {
+  const result = await signOut()
+  if (!result.ok) return showError(result.error.message)
+  setUser(null)
+}
+
+async function sendRecoveryLink(email: string) {
+  const result = await resetPassword({ email })
+  if (!result.ok) return showError(result.error.message)
+  showNotice('Якщо акаунт існує, надійде лист.')
+}
+
+// Викличте під час відкриття сторінки повернення з листа.
+async function completeEmailLink() {
+  const result = await handleAuthCallback()
+  if (!result.ok) return showError(result.error.message)
+  if (result.data.status === 'no_callback') return
+  setUser(result.data.user)
+  setShowPasswordForm(result.data.status === 'password_recovery')
+}
+
+async function savePassword(password: string) {
+  const result = await updatePassword({ password })
+  if (!result.ok) return showError(result.error.message)
+  setShowPasswordForm(false)
+  showNotice('Пароль оновлено.')
+}
+```
+
+### Ручний сценарій STUKK-BE-06
+
+1. Запустіть `npm ci` і `npm run dev -- --port 5173 --strictPort`. Відкрийте `/auth-test.html` з тестовим Supabase, де вже застосовано міграцію профілів.
+2. Зареєструйте новий тестовий акаунт, відкрийте лист у тому самому браузері й перевірте, що форма показує акаунт та його чернетку. Знову відкрийте те саме посилання. Очікується помилка з пропозицією запросити новий лист.
+3. Увійдіть і оновіть сторінку. Змініть одне поле профілю й перевірте, що решта збереглася. Заповніть і завершіть анкету, потім очистьте місто пошуку житла. Після збереження статус має повернутися в чернетку.
+4. Вийдіть, перевірте повідомлення для неправильного пароля, потім замовте відновлення. Відкрийте лист у тому самому браузері, встановіть новий пароль, вийдіть і перевірте вхід із ним.
+
 ## Як пройти демо
 
 - **Анкета.** Вкажіть ім’я та вік, далі заповніть будь-які із запропонованих характеристик. Повернутися до відповідей можна з вкладки профілю. Кнопка «Спробувати з демопрофілем» одразу відкриває пошук із прикладами діалогів.
