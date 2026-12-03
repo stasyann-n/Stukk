@@ -136,6 +136,11 @@ test('frontend API with the Supabase SDK and simulated HTTP responses', async (t
     currentUrl = new URL('/custom-reset#error_code=otp_expired', appUrl)
     assert.equal(codeOf(await auth.handleAuthCallback()), 'invalid_callback')
     assert.equal(currentUrl.hash, '')
+    const beforeImplicit = calls.length
+    currentUrl = new URL('/custom-reset?access_token=unsupported&refresh_token=unsupported&type=recovery&keep=1', appUrl)
+    assert.equal(codeOf(await auth.handleAuthCallback()), 'invalid_callback')
+    assert.equal(currentUrl.href, appUrl + '/custom-reset?keep=1')
+    assert.equal(calls.length, beforeImplicit)
     assert.deepEqual(await auth.updatePassword({ password: 'new-password' }), ok(null))
     assert.equal(calls.at(-1).body.password, 'new-password')
     assert.equal(calls.at(-1).method, 'PUT')

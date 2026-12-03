@@ -90,6 +90,8 @@ export function subscribeToAuthChanges(listener: (change: AuthChange) => void): 
 }
 
 const callbackErrors = ['error', 'error_code', 'error_description']
+const implicitParams = ['access_token', 'refresh_token', 'token_type', 'expires_in', 'expires_at', 'provider_token', 'provider_refresh_token', 'type']
+const tokenParams = ['access_token', 'refresh_token', 'provider_token', 'provider_refresh_token']
 const pendingCallbacks = new Map<string, Promise<ApiResult<AuthCallbackOutcome>>>()
 
 export function handleAuthCallback(): Promise<ApiResult<AuthCallbackOutcome>> {
@@ -101,8 +103,8 @@ export function handleAuthCallback(): Promise<ApiResult<AuthCallbackOutcome>> {
   if (pending) return pending
   const code = url.searchParams.get('code')
   const fragment = new URLSearchParams(url.hash.slice(1))
-  const rejected = callbackErrors.some((key) => url.searchParams.has(key) || fragment.has(key))
-    || fragment.has('access_token') || fragment.has('refresh_token')
+  const unexpectedTokens = tokenParams.some((key) => url.searchParams.has(key) || fragment.has(key))
+  const rejected = unexpectedTokens || callbackErrors.some((key) => url.searchParams.has(key) || fragment.has(key))
 
   if (!rejected && !url.searchParams.has('code')) {
     return Promise.resolve({ ok: true, data: { status: 'no_callback' } })
@@ -131,6 +133,7 @@ export function handleAuthCallback(): Promise<ApiResult<AuthCallbackOutcome>> {
     if (window.location.href !== href) return
     url.searchParams.delete('code')
     for (const key of callbackErrors) url.searchParams.delete(key)
+    if (unexpectedTokens) for (const key of implicitParams) url.searchParams.delete(key)
     if (rejected) url.hash = ''
     window.history.replaceState(window.history.state, '', url.pathname + url.search + url.hash)
   }).catch(failure)
