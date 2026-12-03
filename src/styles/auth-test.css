@@ -1,0 +1,40 @@
+body {
+  margin: 0;
+  padding: 1rem;
+  font: 1rem/1.5 system-ui, sans-serif;
+}
+
+main {
+  margin: 2rem auto;
+  max-width: 36rem;
+}
+
+fieldset {
+  display: grid;
+  gap: 1rem;
+}
+
+label {
+  display: grid;
+  gap: 0.25rem;
+}
+
+input, button, select {
+  font: inherit;
+  padding: 0.4rem 0.6rem;
+}
+
+.auth-checkbox {
+  display: flex;
+  align-items: center;
+}
+
+.auth-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+[role="alert"] {
+  color: #a11919;
+}
