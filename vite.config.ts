@@ -6,6 +6,11 @@ export default defineConfig({
   build: {
     rolldownOptions: {
       input: ['index.html', 'auth-test.html'],
+      output: {
+        codeSplitting: {
+          groups: [{ name: 'supabase', test: /node_modules[/\\]@supabase[/\\]/ }],
+        },
+      },
     },
   },
 })

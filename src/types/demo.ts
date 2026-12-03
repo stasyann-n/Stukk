@@ -16,6 +16,7 @@ export interface StudentProfile {
   major: string
   year: string
   city: string
+  studyCityId?: string
   tone: Tone
   avatar?: CustomAvatar
   answers: Partial<Record<Question, number>>

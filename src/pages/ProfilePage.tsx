@@ -7,11 +7,13 @@ import { FitDetails, ProfileFacts, ProfileIntro } from '../components/Student'
 import { getCompatibility } from '../data/compatibility'
 import { isDiscoverable, studentById } from '../data/demo'
 import { statuses } from '../data/questions'
+import type { CurrentUser } from '../types/api'
 import type { DemoState, SearchStatus, Student, StudentProfile } from '../types/demo'
 
-export function OwnProfilePage({ state, onChange, onVerify, onUnblock, onReset }: {
+export function OwnProfilePage({ state, onChange, onVerify, onUnblock, onReset, account }: {
   state: DemoState; onChange: (patch: Partial<StudentProfile>) => void; onVerify: () => void;
   onUnblock: (id: string) => void; onReset: () => void
+  account?: { user: CurrentUser; onSignOut: () => void; signingOut: boolean; signOutError: string }
 }) {
   const [reset, setReset] = useState(false)
   const [editAvatar, setEditAvatar] = useState(false)
@@ -35,14 +37,24 @@ export function OwnProfilePage({ state, onChange, onVerify, onUnblock, onReset }
       </label>
       <label className="toggle-field"><input type="checkbox" checked={profile.hidden} onChange={(event) => onChange({ hidden: event.target.checked })} />Приховати мій профіль із пошуку</label>
       <button type="button" className="chip" onClick={() => setVisibility(true)}>Як мене бачать у пошуку?</button>
-      <div className="stack">
+      {account ? <div className="stack">
+        <h3>Акаунт</h3>
+        {account.user.email && <p>{account.user.email}</p>}
+        <p className="muted">{account.user.emailConfirmed ? 'Пошту підтверджено' : 'Пошту ще не підтверджено'}</p>
+        {account.signOutError && <p className="conflict" role="alert">{account.signOutError}</p>}
+        <button type="button" className="chip" disabled={account.signingOut} onClick={account.onSignOut}>
+          {account.signingOut ? 'Завершуємо сеанс…' : 'Вийти з акаунта'}
+        </button>
+      </div> : <div className="stack">
         <p className="muted">Підтвердження студентської пошти демонстраційне, листи не надсилаються.</p>
         <button type="button" className="chip" disabled={profile.verified} onClick={onVerify}>{profile.verified ? 'Підтверджено в демо' : 'Підтвердити студентську пошту в демо'}</button>
-      </div>
+      </div>}
       {state.blocked.length > 0 && <div className="stack"><h3>Заблоковані профілі</h3>{state.blocked.map((id) => <div className="panel-heading" key={id}>
         <span>{studentById(id)?.name}</span><button type="button" className="chip" onClick={() => onUnblock(id)}>Розблокувати</button>
       </div>)}</div>}
-      <button type="button" className="chip danger" onClick={() => setReset(true)}>Скинути демонстраційні дані</button>
+      <button type="button" className="chip danger" onClick={() => setReset(true)}>
+        {account ? 'Скинути локальні дані акаунта' : 'Скинути демонстраційні дані'}
+      </button>
     </section>
     <ProfileFacts profile={profile} />
     {editAvatar && <AvatarEditor avatar={profile.avatar} onClose={() => setEditAvatar(false)} onSave={(avatar) => {
@@ -54,8 +66,10 @@ export function OwnProfilePage({ state, onChange, onVerify, onUnblock, onReset }
         !isDiscoverable(profile) ? <p>Твій профіль доступний у каталозі. Рекомендації показують активних студентів.</p> :
         <><p className="muted">Твій профіль може з’являтися в рекомендаціях інших студентів.</p><ProfileIntro profile={profile} /></>}
     </Modal>}
-    {reset && <Modal title="Скинути демонстраційні дані?" onClose={() => setReset(false)}>
-      <p>Анкета, запити, групи й повідомлення, збережені у цьому браузері, будуть видалені.</p>
+    {reset && <Modal title={account ? 'Скинути локальні дані акаунта?' : 'Скинути демонстраційні дані?'} onClose={() => setReset(false)}>
+      <p>{account
+        ? 'Додаткові поля анкети, запити, групи й повідомлення цього акаунта буде видалено з браузера. Серверний профіль збережеться.'
+        : 'Анкета, запити, групи й повідомлення, збережені у цьому браузері, будуть видалені.'}</p>
       <div className="dialog-actions">
         <button type="button" className="button button--secondary" onClick={() => setReset(false)}>Скасувати</button>
         <button type="button" className="button button--primary" onClick={onReset}>Скинути</button>

@@ -1,4 +1,4 @@
-import type { ApiResult, ProfilePatch } from '../types/api'
+import type { ApiResult, CurrentUser, ProfilePatch } from '../types/api'
 import type { Profile } from '../types/profile'
 import { ApiRequestError, apiResult } from './api-errors'
 import { getCurrentUser } from './auth'
@@ -29,9 +29,10 @@ export function getProfile({ signal }: { signal?: AbortSignal } = {}): Promise<A
   })
 }
 
-export function updateProfile(patch: ProfilePatch): Promise<ApiResult<Profile>> {
+export function updateProfile(patch: ProfilePatch, { expectedUser }: { expectedUser?: CurrentUser } = {}): Promise<ApiResult<Profile>> {
   return apiResult(async () => {
     const user = await ownUser()
+    if (expectedUser && user.id !== expectedUser.id) throw new ApiRequestError('unauthenticated')
     const values: ProfilePatch = {}
     if (patch.display_name !== undefined) values.display_name = patch.display_name?.trim() || null
     if (patch.university_id !== undefined) values.university_id = patch.university_id

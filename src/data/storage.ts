@@ -4,10 +4,18 @@ import { normalizeMemberColors } from './groupColors'
 import { migrateRules } from './groupRules'
 import { cityById, findCityByName, findLegacyUniversity, officialDistricts, universityById } from './catalogs'
 import type { DemoState, StudentProfile } from '../types/demo'
-import { freshDemo, personalKey, studentById } from './demo'
+import { emptyProfile, freshDemo, personalKey, studentById } from './demo'
 
 const key = 'stuk:demo:v2'
 const legacyKey = 'stuk:demo:v1'
+const storageKey = (userId?: string) => userId ? `stuk:account:v1:${userId}` : key
+
+function localAccountProfile(profile: StudentProfile): StudentProfile {
+  return {
+    ...profile, name: emptyProfile.name, universityId: undefined, university: emptyProfile.university,
+    city: emptyProfile.city, studyCityId: undefined, targetCityId: undefined, targetCity: emptyProfile.targetCity, verified: false,
+  }
+}
 
 function migrateProfile(saved: StudentProfile & { joinGroup?: boolean }): StudentProfile {
   const { joinGroup: _oldPreference, ...profile } = saved
@@ -26,16 +34,19 @@ function migrateProfile(saved: StudentProfile & { joinGroup?: boolean }): Studen
   }
 }
 
-export function readDemo(): DemoState {
+export function readDemo(userId?: string): DemoState {
   const defaults = freshDemo()
   try {
-    const parsed = JSON.parse(localStorage.getItem(key) ?? 'null') as Partial<DemoState> | null
+    const parsed = JSON.parse(localStorage.getItem(storageKey(userId)) ?? 'null') as Partial<DemoState> | null
     if (parsed?.profile && Array.isArray(parsed.groups)) {
       return {
         ...defaults,
         ...parsed,
         step: Math.max(0, Math.min(5, Math.trunc(Number(parsed.step) || 0))),
-        profile: migrateProfile({ ...defaults.profile, ...parsed.profile }),
+        profile: userId
+          ? localAccountProfile({ ...defaults.profile, ...parsed.profile, avatar: migrateAvatar(parsed.profile.avatar) })
+          : migrateProfile({ ...defaults.profile, ...parsed.profile }),
+        completed: userId ? false : parsed.completed ?? defaults.completed,
         messages: migrateMessages(parsed.messages),
         groups: parsed.groups.map((group) => {
           const city = cityById.get(group.cityId ?? '') ?? findCityByName(group.city)
@@ -47,6 +58,7 @@ export function readDemo(): DemoState {
       }
     }
 
+    if (userId) return defaults
     const legacy = JSON.parse(localStorage.getItem(legacyKey) ?? 'null') as {
       savedIds?: string[]; knockedIds?: string[]; matches?: string[]; messages?: Record<string, string[]>
     } | null
@@ -60,9 +72,10 @@ export function readDemo(): DemoState {
   }
 }
 
-export function saveDemo(state: DemoState) {
+export function saveDemo(state: DemoState, userId?: string) {
   try {
-    localStorage.setItem(key, JSON.stringify(state))
+    const local = userId ? { ...state, completed: false, profile: localAccountProfile(state.profile) } : state
+    localStorage.setItem(storageKey(userId), JSON.stringify(local))
   } catch {
     // Keep the current session interactive when browser storage is unavailable.
   }
