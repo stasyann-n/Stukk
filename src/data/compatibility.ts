@@ -64,7 +64,7 @@ export function getCompatibility(a: StudentProfile, b: StudentProfile) {
 
   const rows = [
     row('sleep', average([compare('wake', time), compare('sleep', time)]), 'Чим ближчі години підйому й сну, тим вища оцінка.'),
-    row('house', average([compare('clean', distance), compare('dishes', difference), compare('cook', distance), compare('chores', difference), compare('sharing', difference)]), 'Порівнюємо прибирання, посуд, приготування їжі, розподіл обов’язків і речі.'),
+    row('house', average([compare('clean', distance), compare('dishes', difference), compare('cook', distance), compare('chores', difference)]), 'Порівнюємо прибирання, посуд, приготування їжі, розподіл обов’язків.'),
     row('guests', average([compare('guests', distance), compare('overnight', distance)]), 'Порівнюємо частоту візитів і ставлення до ночівель.'),
     row('smoking', smoke.includes(0) ? 0 : average(smoke), 'Зіставляємо звички кожного з вимогами іншого.'),
     row('pets', petFit, petFit === 0 ? 'Одна людина має тварину, а інша не хоче жити з тваринами.' : 'Зіставляємо наявність тварини та готовність жити з нею.'),
@@ -75,7 +75,7 @@ export function getCompatibility(a: StudentProfile, b: StudentProfile) {
     { label: 'Заселення', score: a.moveIn && b.moveIn ? (a.moveIn === b.moveIn ? 100 : 60) : null, explanation: 'Зіставляємо бажаний місяць заселення.', blocking: false },
     { label: 'Інтереси', score: a.interests.length && b.interests.length ? (sharedInterests ? 100 : 65) : null, explanation: 'Спільне хобі може бути приводом познайомитися.', blocking: false },
   ]
-  const essentials: Question[] = ['wake', 'sleep', 'clean', 'dishes', 'cook', 'chores', 'sharing', 'guests',
+  const essentials: Question[] = ['wake', 'sleep', 'clean', 'dishes', 'cook', 'chores', 'guests',
     'overnight', 'smoking', 'acceptSmoking', 'pets', 'social']
   return result(rows, essentials.some((key) => a.answers[key] === undefined || b.answers[key] === undefined))
 }
