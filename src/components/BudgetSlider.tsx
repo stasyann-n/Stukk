@@ -4,11 +4,11 @@ import { money } from '../data/demo'
 
 const { minimum, maximum, step } = budgetRange
 
-export default function BudgetSlider({ label, value, onChange, optional = true }: {
-  label: string; value: number; onChange: (value: number) => void; optional?: boolean
+export default function BudgetSlider({ label, value, onChange, optional = true, unsetLabel = 'Не визначено' }: {
+  label: string; value: number; onChange: (value: number) => void; optional?: boolean; unsetLabel?: string
 }) {
   const id = useId()
-  const amount = value > 0 ? money(value) : 'Не визначено'
+  const amount = value > 0 ? money(value) : unsetLabel
 
   return <div className="budget-slider">
     <div className="budget-slider__heading">

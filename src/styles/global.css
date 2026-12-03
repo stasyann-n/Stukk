@@ -552,6 +552,14 @@ button:disabled { cursor: default; }
 .name-link { display: inline-flex; align-items: center; gap: 8px; font-weight: 800; }
 .profile-buttons .button[aria-pressed="true"] { color: var(--lime); border-color: var(--lime); }
 
+/* Group catalog filters */
+.group-filters { gap: 12px; }
+.empty-state h2 { margin-block-end: 6px; font-size: 16px; color: var(--text); }
+@media (min-width: 640px) {
+  .group-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .group-filters__availability { grid-column: 1 / -1; }
+}
+
 /* Groups and chat list */
 .group-card a { display: grid; gap: 9px; }
 .group-card__top { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 5px; }
