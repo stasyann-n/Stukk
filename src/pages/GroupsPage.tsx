@@ -1,5 +1,7 @@
 import { useState } from 'react'
-import { FilterBar, Modal, Segments } from '../components/Controls'
+import { Modal, Segments } from '../components/Controls'
+import BudgetSlider from '../components/BudgetSlider'
+import { CityPicker } from '../components/CatalogPicker'
 import GroupCard, { GroupAvatars, Seats } from '../components/GroupCard'
 import { BackLink, Wordmark } from '../components/Navigation'
 import { Avatar, FitDetails } from '../components/Student'
@@ -10,6 +12,7 @@ import GroupColorPicker from '../components/GroupColorPicker'
 import { GroupRuleTags } from '../components/GroupRules'
 import { groupColors, memberAccent, type GroupColor } from '../data/groupColors'
 import { visibleRules } from '../data/groupRules'
+import { defaultGroupFilters, searchGroups, type GroupFilters, type GroupOrder } from '../data/groupSearch'
 import type { ApplicationStatus, DemoState, Group } from '../types/demo'
 
 const tabs = [{ value: 'all', label: 'Каталог' }, { value: 'mine', label: 'Мої групи' }, { value: 'applications', label: 'Мої заявки' }] as const
@@ -17,19 +20,48 @@ const statuses: Record<ApplicationStatus, string> = { pending: 'На розгл�
 
 export default function GroupsPage({ state, onSave }: { state: DemoState; onSave: (group: Group) => void }) {
   const [tab, setTab] = useState<typeof tabs[number]['value']>('all')
-  const [city, setCity] = useState('')
-  const [query, setQuery] = useState('')
+  const [filters, setFilters] = useState(defaultGroupFilters)
   const [create, setCreate] = useState(false)
   const myApplications = state.applications.filter((app) => app.studentId === me)
-  const list = state.groups.filter((group) => tab === 'mine' ? group.members.includes(me) : (!city || city === group.city) &&
-    [group.name, group.city, group.description].join(' ').toLocaleLowerCase('uk').includes(query.trim().toLocaleLowerCase('uk')))
+  const list = tab === 'mine' ? state.groups.filter((group) => group.members.includes(me)) : searchGroups(state.groups, filters)
+  const hasFilters = Boolean(filters.query || filters.cityId || filters.maxBudget || filters.availableOnly || filters.order !== 'default')
+
+  function updateFilters(patch: Partial<GroupFilters>) {
+    setFilters((current) => ({ ...current, ...patch }))
+  }
 
   return <main className="screen detail-page stack">
     <header className="panel-heading"><Wordmark /><button type="button" className="chip chip--active" onClick={() => setCreate(true)}>Створити групу</button></header>
     <h1 className="page-title">Групи</h1>
     <Segments label="Розділи груп" items={tabs} value={tab} onChange={setTab} />
-    {tab === 'all' && <FilterBar queryLabel="Пошук груп" cityLabel="Місто групи" placeholder="Назва або опис"
-      choices={Array.from(new Set(state.groups.map((group) => group.city))).sort()} query={query} city={city} onQuery={setQuery} onCity={setCity} />}
+    {tab === 'all' && <>
+      <section className="panel group-filters" aria-label="Фільтри груп">
+        <label className="field">Пошук груп
+          <input type="search" value={filters.query} placeholder="Назва або опис"
+            onChange={(event) => updateFilters({ query: event.currentTarget.value })} />
+        </label>
+        <CityPicker label="Місто групи" value={filters.cityId} onChange={(city) => updateFilters({ cityId: city?.id })} />
+        <BudgetSlider label="Максимальний бюджет на людину" value={filters.maxBudget} unsetLabel="Без обмеження"
+          onChange={(maxBudget) => updateFilters({ maxBudget })} />
+        <label className="field">Сортування
+          <select aria-label="Сортування" value={filters.order}
+            onChange={(event) => updateFilters({ order: event.currentTarget.value as GroupOrder })}>
+            <option value="default">За замовчуванням</option>
+            <option value="budget-asc">Спочатку дешевші</option>
+            <option value="budget-desc">Спочатку дорожчі</option>
+          </select>
+        </label>
+        <label className="toggle-field group-filters__availability">
+          <input type="checkbox" checked={filters.availableOnly}
+            onChange={(event) => updateFilters({ availableOnly: event.currentTarget.checked })} />
+          Лише групи з вільними місцями
+        </label>
+      </section>
+      <div className="panel-heading">
+        <p className="muted" role="status">Знайдено груп: <strong>{list.length}</strong></p>
+        <button type="button" className="chip" disabled={!hasFilters} onClick={() => setFilters(defaultGroupFilters)}>Скинути фільтри</button>
+      </div>
+    </>}
     {tab === 'applications' ? <div className="stack">
       {!myApplications.length && <p className="empty-state">Тут з’являться твої заявки.</p>}
       {myApplications.map((item) => {
@@ -37,8 +69,11 @@ export default function GroupsPage({ state, onSave }: { state: DemoState; onSave
         return group && <a href={`#groups/${group.id}`} key={group.id} className="panel panel-heading"><strong>{group.name}</strong><span className="tag">{statuses[item.status]}</span></a>
       })}
     </div> : <>
-      {!list.length && <p className="empty-state">У цьому розділі поки немає груп.</p>}
-      <div className="card-list">{list.map((group) => <GroupCard key={group.id} group={group} profile={state.profile} />)}</div>
+      {list.length > 0 ? <div className="card-list">{list.map((group) => <GroupCard key={group.id} group={group} profile={state.profile} />)}</div> :
+        tab === 'all' && hasFilters ? <div className="empty-state">
+          <h2>Груп не знайдено</h2>
+          <p>Зміни параметри пошуку або скинь фільтри.</p>
+        </div> : <p className="empty-state">У цьому розділі поки немає груп.</p>}
     </>}
     {create && <Modal title="Створити групу" onClose={() => setCreate(false)}>
       <GroupForm onSave={onSave} />
