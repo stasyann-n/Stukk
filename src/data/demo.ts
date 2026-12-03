@@ -69,9 +69,9 @@ export const students: Student[] = people.map(([id, name, age, major, city, dist
   verified: true, responds: index % 3 === 0, knockedFirst: index === 2 || index === 6,
   ideal: ['Домовлятися про побут заздалегідь', 'Підтримувати особистий простір', 'Час від часу проводити час разом'][index % 3],
   answers: {
-    wake: (index + 2) % 6, sleep: (index + 2) % 6, study: index % 6, evening: index % 6,
+    wake: (index + 2) % 6, sleep: (index + 2) % 6, study: index % 6,
     clean: (index + 1) % 4, dishes: index % 4, cook: index % 4, chores: (index + 1) % 4,
-    sharing: index % 4, guests: (index + 2) % 5, overnight: (index + 1) % 3,
+    guests: (index + 2) % 5, overnight: (index + 1) % 3,
     smoking: index % 7 === 4 ? 1 : index % 7 === 5 ? 2 : 0,
     acceptSmoking: index % 7 === 4 ? 1 : index % 7 === 5 ? 2 : 0,
     pets: index === 1 ? 0 : index % 4 === 3 ? 2 : 1, social: (index + 1) % 4,

@@ -4,8 +4,8 @@ import type { GroupRules } from '../data/groupRules'
 
 export type Tone = 'lime' | 'lavender' | 'coral'
 export type SearchStatus = 'active' | 'found' | 'paused'
-export type Question = 'wake' | 'sleep' | 'study' | 'evening' | 'clean' | 'dishes' | 'cook' | 'chores' |
-  'sharing' | 'guests' | 'overnight' | 'smoking' | 'acceptSmoking' | 'pets' | 'social'
+export type Question = 'wake' | 'sleep' | 'study' | 'clean' | 'dishes' | 'cook' | 'chores' |
+  'guests' | 'overnight' | 'smoking' | 'acceptSmoking' | 'pets' | 'social'
 export type Criterion = 'sleep' | 'house' | 'guests' | 'smoking' | 'pets' | 'budget' | 'location'
 
 export interface StudentProfile {

@@ -19,6 +19,15 @@ const steps = [
   ['Твоя особливість', 'Додай деталі, з яких легко почати знайомство.'],
 ] as const
 
+function currentMonth() {
+  const today = new Date()
+  return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`
+}
+
+function isAllowedMoveIn(value: string, minimum: string) {
+  return !value || (/^\d{4}-(0[1-9]|1[0-2])$/.test(value) && value >= minimum)
+}
+
 export function FinishedPage() {
   return <main className="screen entry survey-finished">
     <EntryDoors />
@@ -35,7 +44,10 @@ export default function RulesPage({ profile, step, editing, onChange, onStep, on
   const [preview, setPreview] = useState(false)
   const [direction, setDirection] = useState('forward')
   const [invalidName, setInvalidName] = useState(false)
+  const [invalidMoveIn, setInvalidMoveIn] = useState<string>()
   const heading = useRef<HTMLHeadingElement>(null)
+  const minimumMoveIn = currentMonth()
+  const savedMoveInIsAllowed = isAllowedMoveIn(profile.moveIn, minimumMoveIn)
 
   function changeStep(next: number) {
     setDirection(next < step ? 'backward' : 'forward')
@@ -47,8 +59,21 @@ export default function RulesPage({ profile, step, editing, onChange, onStep, on
   function next(event: FormEvent) {
     event.preventDefault()
     if (step === 0 && !profile.name.trim()) { setInvalidName(true); return }
+    if (step === 4) {
+      if (invalidMoveIn !== undefined) return
+      if (!isAllowedMoveIn(profile.moveIn, currentMonth())) onChange({ moveIn: '' })
+    }
     if (step === steps.length - 1) onFinish()
     else changeStep(step + 1)
+  }
+
+  function changeMoveIn(value: string) {
+    if (!isAllowedMoveIn(value, currentMonth())) {
+      setInvalidMoveIn(value)
+      return
+    }
+    setInvalidMoveIn(undefined)
+    onChange({ moveIn: value })
   }
 
   function questions(prompts: Prompt[]) {
@@ -106,7 +131,17 @@ export default function RulesPage({ profile, step, editing, onChange, onStep, on
           <DistrictPicker city={cityById.get(profile.targetCityId ?? '')} values={profile.districts} onChange={(districts) => onChange({ districts })} />
           <BudgetSlider label="Максимум на місяць" value={profile.budget} onChange={(budget) => onChange({ budget })} />
           <div className="fields-pair fields-pair--even">
-            <label className="field">Орієнтовне заселення<input type="month" value={profile.moveIn} onChange={(event) => onChange({ moveIn: event.target.value })} /></label>
+            <div className="field">
+              <label className="field">Орієнтовне заселення
+                <input type="month" min={minimumMoveIn}
+                  value={invalidMoveIn ?? (savedMoveInIsAllowed ? profile.moveIn : '')}
+                  onChange={(event) => changeMoveIn(event.currentTarget.value)}
+                  aria-invalid={invalidMoveIn !== undefined || undefined}
+                  aria-describedby={invalidMoveIn !== undefined || !savedMoveInIsAllowed ? 'move-in-hint' : undefined} />
+              </label>
+              {invalidMoveIn !== undefined ? <span id="move-in-hint" className="conflict">Обери поточний або майбутній місяць.</span> :
+                !savedMoveInIsAllowed && <span id="move-in-hint" className="muted">Збережений місяць уже минув. Можеш вибрати новий або залишити поле порожнім.</span>}
+            </div>
             <label className="field">Кількість співмешканців<select aria-label="Кількість співмешканців" value={profile.roommates} onChange={(event) => onChange({ roommates: Number(event.target.value) })}><option value="0">Неважливо</option>
               {[1, 2, 3, 4, 5].map((number) => <option key={number}>{number}</option>)}
             </select></label>
