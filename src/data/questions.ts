@@ -37,7 +37,7 @@ export const interests = [
 ]
 
 export const criteria: Record<Criterion, string> = {
-  sleep: 'Режим сну', house: 'Побутові звички', guests: 'Гості', smoking: 'Куріння',
+  sleep: 'Режим сну', house: 'Побутові звички', guests: 'Гості', smoking: 'Без куріння',
   pets: 'Домашні тварини', budget: 'Бюджет', location: 'Місто й район',
 }
 

@@ -115,7 +115,7 @@ export default function RulesPage({ profile, step, editing, onChange, onStep, on
             <Tiles label="Для мене принципово" multiple max={3} selected={profile.priorities}
               options={(Object.entries(criteria) as [Criterion, string][]).map(([value, label]) => ({ value, label }))}
               onChange={(value) => onChange({ priorities: toggle(profile.priorities, value) })} />
-            <p className="muted">{profile.priorities.length}/3. Відомі несумісності за цими вимогами позначаються окремо.</p>
+            <p className="muted"><span role="status">{profile.priorities.length}/3</span>. Обери до 3 умов, на які ти не готовий(-а) йти на компроміс. Ми врахуємо їх під час пошуку співмешканців.</p>
           </div>
         </>}
         {step === 5 && <>

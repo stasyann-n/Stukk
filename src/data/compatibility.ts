@@ -48,14 +48,19 @@ export function getCompatibility(a: StudentProfile, b: StudentProfile) {
     const householdConflict = (key === 'smoking' || key === 'pets') && score === 0
     const blocking = score !== undefined && score < threshold &&
       (a.priorities.includes(key) || b.priorities.includes(key) || householdConflict)
-    return { label: criteria[key], score: score ?? null, explanation, blocking }
+    return { label: key === 'smoking' ? 'Куріння' : criteria[key], score: score ?? null, explanation, blocking }
   }
 
   const distance = (left: number, right: number) => Math.max(0, 100 - 20 * Math.abs(left - right))
   const difference = (left: number, right: number) => left === right ? 100 : 65
   const time = (left: number, right: number) => left === 5 || right === 5 ? 75 : distance(left, right)
   const validSmoking = (habit: Measure, tolerance: Measure) => habit === undefined || tolerance === undefined ? undefined : habit <= tolerance ? 100 : 0
-  const smoke = [validSmoking(a.answers.smoking, b.answers.acceptSmoking), validSmoking(b.answers.smoking, a.answers.acceptSmoking)]
+  const aRequiresNoSmoking = a.priorities.includes('smoking')
+  const bRequiresNoSmoking = b.priorities.includes('smoking')
+  const smoke = [
+    validSmoking(a.answers.smoking, bRequiresNoSmoking ? 0 : b.answers.acceptSmoking),
+    validSmoking(b.answers.smoking, aRequiresNoSmoking ? 0 : a.answers.acceptSmoking),
+  ]
   const petFit = compare('pets', (left, right) => left === 3 || right === 3 ? undefined :
     (left === 0 && right === 2) || (left === 2 && right === 0) ? 0 : 100)
   const location = average([locationFit(a, b.targetCity, b.districts, b.targetCityId), locationFit(b, a.targetCity, a.districts, a.targetCityId)])
@@ -66,7 +71,9 @@ export function getCompatibility(a: StudentProfile, b: StudentProfile) {
     row('sleep', average([compare('wake', time), compare('sleep', time)]), 'Чим ближчі години підйому й сну, тим вища оцінка.'),
     row('house', average([compare('clean', distance), compare('dishes', difference), compare('cook', distance), compare('chores', difference), compare('sharing', difference)]), 'Порівнюємо прибирання, посуд, приготування їжі, розподіл обов’язків і речі.'),
     row('guests', average([compare('guests', distance), compare('overnight', distance)]), 'Порівнюємо частоту візитів і ставлення до ночівель.'),
-    row('smoking', smoke.includes(0) ? 0 : average(smoke), 'Зіставляємо звички кожного з вимогами іншого.'),
+    row('smoking', smoke.includes(0) ? 0 : average(smoke), aRequiresNoSmoking || bRequiresNoSmoking
+      ? 'Вимога «Без куріння» означає, що співмешканець має не курити.'
+      : 'Зіставляємо звички кожного з вимогами іншого.'),
     row('pets', petFit, petFit === 0 ? 'Одна людина має тварину, а інша не хоче жити з тваринами.' : 'Зіставляємо наявність тварини та готовність жити з нею.'),
     row('budget', budget, 'Менший місячний бюджет у частках від більшого.'),
     row('location', location, 'Враховуємо бажане місто та перетин районів.'),
