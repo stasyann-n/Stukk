@@ -1,8 +1,9 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import type { Database } from '../types/profile'
 
-let client: SupabaseClient | undefined
+let client: SupabaseClient<Database> | undefined
 
-export function getSupabaseClient(): SupabaseClient {
+export function getSupabaseClient(): SupabaseClient<Database> {
   if (client) return client
 
   const url = import.meta.env.VITE_SUPABASE_URL?.trim()
@@ -16,7 +17,7 @@ export function getSupabaseClient(): SupabaseClient {
     throw new Error('VITE_SUPABASE_PUBLISHABLE_KEY має містити Publishable API Key із Supabase.')
   }
 
-  client = createClient(url, key, {
+  client = createClient<Database>(url, key, {
     auth: {
       flowType: 'pkce',
       detectSessionInUrl: false,

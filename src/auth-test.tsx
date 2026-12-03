@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { SupabaseClient, User } from '@supabase/supabase-js'
+import ProfileTest from './components/ProfileTest'
 import { authErrorMessage } from './data/auth'
 import { getSupabaseClient } from './data/supabase'
 import './styles/auth-test.css'
@@ -154,6 +155,7 @@ function AuthTest({ auth }: { auth: SupabaseClient['auth'] }) {
               </div>
             </>
           )}
+          {user && !editingPassword && <ProfileTest key={user.id} userId={user.id} />}
           {(!user || editingPassword) && (
             <form key={mode} onSubmit={submit} aria-busy={pending}>
               <fieldset disabled={pending}>

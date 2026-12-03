@@ -19,9 +19,14 @@ label {
   gap: 0.25rem;
 }
 
-input, button {
+input, button, select {
   font: inherit;
   padding: 0.4rem 0.6rem;
+}
+
+.auth-checkbox {
+  display: flex;
+  align-items: center;
 }
 
 .auth-actions {
