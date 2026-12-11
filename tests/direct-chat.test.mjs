@@ -7,6 +7,10 @@ const migration = await readFile(
   new URL('../supabase/migrations/20261211000000_create_direct_chats.sql', import.meta.url),
   'utf8',
 )
+const broadcastMigration = await readFile(
+  new URL('../supabase/migrations/20261211010000_use_private_chat_broadcast.sql', import.meta.url),
+  'utf8',
+)
 const [a, b, outsider, unknown, anonymousAccount] = [1, 2, 3, 4, 5].map(
   (number) => `00000000-0000-4000-8000-00000000000${number}`,
 )
@@ -100,4 +104,56 @@ test('direct chat migration enforces membership, sender identity, and unique pai
     "select tablename from pg_publication_tables where pubname = 'supabase_realtime'",
   )
   assert.deepEqual(publication.rows, [{ tablename: 'messages' }])
+  await db.exec(`
+    create table public.other_realtime_table (id uuid primary key);
+    alter publication supabase_realtime add table public.other_realtime_table;
+    create schema realtime;
+    create table realtime.messages (payload jsonb, event text, topic text, private boolean, extension text);
+    alter table realtime.messages enable row level security;
+    grant usage on schema realtime to authenticated;
+    grant select, insert on realtime.messages to authenticated;
+    create policy existing_feature on realtime.messages for all to authenticated using (true) with check (true);
+    create function realtime.topic() returns text language sql stable
+      as $$ select current_setting('test.realtime.topic', true) $$;
+    create function realtime.send(payload jsonb, event text, topic text, private boolean)
+      returns void language sql as $$
+        insert into realtime.messages values (payload, event, topic, private, 'broadcast')
+      $$;
+  `)
+  const flags = () => db.query(
+    "select pubinsert, pubupdate, pubdelete, pubtruncate from pg_publication where pubname = 'supabase_realtime'",
+  )
+  const before = (await flags()).rows
+  await db.exec(broadcastMigration)
+  assert.deepEqual((await flags()).rows, before)
+  assert.deepEqual((await db.query(
+    "select tablename from pg_publication_tables where pubname = 'supabase_realtime'",
+  )).rows, [{ tablename: 'other_realtime_table' }])
+
+  await asUser(a)
+  const topic = 'stukk-direct-chat:' + chat.id
+  await db.query("select set_config('test.realtime.topic', $1, false)", [topic])
+  const broadcast = await send('Новий Broadcast')
+  const notifications = () => db.query('select payload, event, topic, private from realtime.messages')
+  const [notification] = (await notifications()).rows
+  assert.equal(notification.payload.message.id, broadcast.id)
+  assert.equal(notification.payload.message.text, 'Новий Broadcast')
+  assert.equal(notification.event, 'INSERT')
+  assert.equal(notification.topic, topic)
+  assert.equal(notification.private, true)
+  await assert.rejects(db.query(
+    "insert into realtime.messages (topic, extension) values ($1, 'broadcast')", [topic],
+  ), denied)
+
+  await asUser(b)
+  assert.equal((await notifications()).rows.length, 1)
+  await asUser(outsider)
+  assert.deepEqual((await notifications()).rows, [])
+  await db.exec('reset role')
+  await db.query('delete from auth.users where id = $1', [a])
+  assert.deepEqual((await db.query('select id from public.messages')).rows, [])
+  assert.equal((await notifications()).rows.length, 1)
+  await asUser(b)
+  assert.deepEqual((await notifications()).rows, [])
+
 })

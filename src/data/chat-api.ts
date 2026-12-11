@@ -1,3 +1,4 @@
+import type { RealtimeChannel } from '@supabase/supabase-js'
 import type { ApiResult } from '../types/api'
 import type { ChatConversation, ChatMessage, ConversationRow, MessageRow } from '../types/chat'
 import { ApiRequestError, apiResult } from './api-errors'
@@ -85,24 +86,44 @@ export function sendChatMessage(conversationId: string, text: string): Promise<A
   })
 }
 
-export function subscribeToChatMessages(conversationId: string, onMessage: (message: ChatMessage) => void): () => void {
-  requireUuid(conversationId)
-  const client = getSupabaseClient()
-  let active = true
-  const channel = client.channel(`direct-chat:${conversationId}:${crypto.randomUUID()}`)
-    .on<MessageRow>('postgres_changes', {
-      event: 'INSERT',
-      schema: 'public',
-      table: 'messages',
-      filter: `conversation_id=eq.${conversationId}`,
-    }, ({ new: row }) => {
-      if (active) onMessage(toMessage(row))
+type MessageListener = (message: ChatMessage) => void
+type ChatSubscription = {
+  channel: RealtimeChannel | null
+  listeners: Set<MessageListener>
+}
+const chatSubscriptions = new Map<string, ChatSubscription>()
+
+function openChatChannel(id: string, subscription: ChatSubscription): RealtimeChannel {
+  return getSupabaseClient().channel(`stukk-direct-chat:${id}`, { config: { private: true } })
+    .on('broadcast', { event: 'INSERT' }, ({ payload }: { payload: { message: MessageRow } }) => {
+      const message = toMessage(payload.message)
+      for (const listener of subscription.listeners) listener(message)
     })
     .subscribe()
+}
 
+export function subscribeToChatMessages(conversationId: string, onMessage: MessageListener): () => void {
+  requireUuid(conversationId)
+  const id = conversationId.toLowerCase()
+  const listener: MessageListener = (message) => onMessage(message)
+  let subscription = chatSubscriptions.get(id)
+  if (subscription) {
+    subscription.listeners.add(listener)
+  } else {
+    subscription = { channel: null, listeners: new Set([listener]) }
+    subscription.channel = openChatChannel(id, subscription)
+    chatSubscriptions.set(id, subscription)
+  }
+
+  const entry = subscription
   return () => {
-    if (!active) return
-    active = false
-    void client.removeChannel(channel)
+    if (!entry.listeners.delete(listener) || entry.listeners.size > 0 || !entry.channel) return
+    const channel = entry.channel
+    entry.channel = null
+    void getSupabaseClient().removeChannel(channel).then((status) => {
+      if (status !== 'ok') channel.teardown()
+      if (entry.listeners.size === 0) chatSubscriptions.delete(id)
+      else entry.channel = openChatChannel(id, entry)
+    })
   }
 }
