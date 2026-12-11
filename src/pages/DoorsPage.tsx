@@ -5,6 +5,9 @@ import { Avatar, StudentCard, StudentRow } from '../components/Student'
 import { getCompatibility } from '../data/compatibility'
 import { isDiscoverable, students } from '../data/demo'
 import type { DemoState } from '../types/demo'
+import StudentComparisonPage from './StudentComparisonPage'
+
+const comparisonLimit = 2
 
 const cities = [...new Set(students.map((student) => student.targetCity))].sort((a, b) => a.localeCompare(b, 'uk'))
 
@@ -14,8 +17,8 @@ const tabs = [
 
 type Tab = typeof tabs[number]['value']
 
-export default function DoorsPage({ state, requests, tab, onKnock, onSave, onSkip, onResetSkips, onDismiss }: {
-  state: DemoState; requests: boolean; tab: Tab;
+export default function DoorsPage({ state, requests, tab, comparing, onKnock, onSave, onSkip, onResetSkips, onDismiss }: {
+  state: DemoState; requests: boolean; tab: Tab; comparing: boolean;
   onKnock: (id: string) => void; onSave: (id: string) => void; onSkip: (id: string) => void;
   onResetSkips: () => void; onDismiss: (id: string) => void
 }) {
@@ -23,6 +26,7 @@ export default function DoorsPage({ state, requests, tab, onKnock, onSave, onSki
   const [city, setCity] = useState('')
   const [active, setActive] = useState(true)
   const [requestType, setRequestType] = useState<'incoming' | 'outgoing'>('incoming')
+  const [comparisonIds, setComparisonIds] = useState<string[]>([])
   const eligible = students.filter((student) => !student.hidden && !state.blocked.includes(student.id))
   const results = eligible.map((student) => ({ student, fit: getCompatibility(state.profile, student) }))
   const recommended = results.filter(({ student }) => isDiscoverable(student) &&
@@ -34,6 +38,20 @@ export default function DoorsPage({ state, requests, tab, onKnock, onSave, onSki
   const shown = tab === 'saved' ? results.filter(({ student }) => state.saved.includes(student.id)) :
     results.filter(({ student }) => (!city || student.targetCity === city) && (!active || student.status === 'active') &&
       [student.name, student.major, student.targetCity, student.university].join(' ').toLocaleLowerCase('uk').includes(query.trim().toLocaleLowerCase('uk')))
+  const canSelect = tab === 'saved' && shown.length >= comparisonLimit
+  const comparison = tab === 'saved' ? comparisonIds
+    .map((id) => shown.find(({ student }) => student.id === id))
+    .filter((entry) => entry !== undefined) : []
+  const [first, second] = comparison
+
+  function selectForComparison(id: string, checked: boolean) {
+    setComparisonIds((current) => {
+      if (!checked) return current.filter((selectedId) => selectedId !== id)
+      return current.length < comparisonLimit && !current.includes(id) ? [...current, id] : current
+    })
+  }
+
+  if (comparing) return <StudentComparisonPage pair={first && second ? [first, second] : undefined} />
 
   return <main className="doors">
     <header className="section-header"><Wordmark />
@@ -71,11 +89,31 @@ export default function DoorsPage({ state, requests, tab, onKnock, onSave, onSki
           choices={cities} query={query} city={city} onQuery={setQuery} onCity={setCity}>
           <label className="toggle-field"><input type="checkbox" checked={active} onChange={(event) => setActive(event.target.checked)} />Лише активні</label>
         </FilterBar>}
+        {tab === 'saved' && (canSelect ? <section className="panel" aria-label="Вибір студентів для порівняння">
+          <h2>Порівняння студентів</h2>
+          <p className="muted" role="status">Вибрано {comparison.length}/{comparisonLimit}.{' '}
+            {second ? 'Щоб змінити вибір, зніми одну позначку.' : 'Обери два профілі зі списку.'}</p>
+          <div className="compare-actions">
+            <button type="button" className="chip chip--active" disabled={!second}
+              onClick={() => { window.location.hash = 'doors/saved/compare' }}>Порівняти</button>
+            {first && <button type="button" className="chip" onClick={() => setComparisonIds([])}>Скасувати вибір</button>}
+          </div>
+        </section> : <p className="empty-state">Збережи щонайменше два профілі, щоб порівняти їх.</p>)}
         <div className="card-list">
-          {shown.map(({ student, fit }) => <StudentRow key={student.id} student={student} fit={fit}
-            href={`#student/${student.id}/${tab}`} saved={state.saved.includes(student.id)} onSave={() => onSave(student.id)} />)}
+          {shown.map(({ student, fit }) => {
+            const checked = comparisonIds.includes(student.id)
+            return <StudentRow key={student.id} student={student} fit={fit}
+              href={`#student/${student.id}/${tab}`} saved={state.saved.includes(student.id)} onSave={() => {
+                if (checked) selectForComparison(student.id, false)
+                onSave(student.id)
+              }} selection={canSelect && <label className="toggle-field">
+                <input type="checkbox" checked={checked} disabled={Boolean(second) && !checked}
+                  aria-label={`Для порівняння: ${student.name}`}
+                  onChange={(event) => selectForComparison(student.id, event.target.checked)} />Для порівняння
+              </label>} />
+          })}
         </div>
-        {!shown.length && <p className="empty-state">{tab === 'saved' ? 'Збережені профілі з’являться тут.' : 'Студентів за цими фільтрами не знайдено.'}</p>}
+        {tab === 'catalog' && !shown.length && <p className="empty-state">Студентів за цими фільтрами не знайдено.</p>}
       </section>}
   </main>
 }

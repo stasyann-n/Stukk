@@ -1,4 +1,4 @@
-import { useRef, type PointerEvent } from 'react'
+import { useRef, type PointerEvent, type ReactNode } from 'react'
 import AvatarPreview from './AvatarPreview'
 import Icon from './Icon'
 import { getCompatibility } from '../data/compatibility'
@@ -70,12 +70,13 @@ export function ProfileIntro({ profile }: { profile: StudentProfile }) {
   </section>
 }
 
-export function StudentRow({ student, fit, href, saved, onSave }: {
-  student: Student; fit: ReturnType<typeof getCompatibility>; href: string; saved: boolean; onSave: () => void
+export function StudentRow({ student, fit, href, saved, onSave, selection }: {
+  student: Student; fit: ReturnType<typeof getCompatibility>; href: string; saved: boolean; onSave: () => void; selection?: ReactNode
 }) {
-  return <article className="student-row panel">
+  return <article className={`student-row panel${selection ? ' student-row--selectable' : ''}`}>
     <a href={href}><AvatarPreview profile={student} /><div><h2>{student.name}, {student.age}</h2><p className="muted">{student.city} · {study(student)}</p><Score fit={fit} /></div></a>
     <button type="button" className="icon-button bookmark" aria-pressed={saved} aria-label={`Зберегти профіль: ${student.name}`} onClick={onSave}><Icon name="bookmark" /></button>
+    {selection}
   </article>
 }
 
