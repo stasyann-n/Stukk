@@ -1,9 +1,11 @@
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { AuthShell, AuthStatusCard } from './components/AuthControls'
+import type { AvatarSavePayload } from './components/AvatarEditor'
 import { BottomNav } from './components/Navigation'
 import { accountProfilePatch, accountStudentProfile } from './data/account-profile'
 import { add, applyToGroup, decideApplication, knock, leaveGroup, newId, removeMember, setGroupColor, toggle, upsertGroup } from './data/actions'
 import { signOut } from './data/auth'
+import { createAvatarSignedUrl, saveAccountAppearance } from './data/avatar-storage'
 import { demoProfile, freshDemo, groupKey, me, personalKey, sampleDemo, studentById } from './data/demo'
 import { getProfile, hasRequiredProfileFields, updateProfile } from './data/profiles'
 import { readDemo, saveDemo } from './data/storage'
@@ -155,11 +157,14 @@ function Workspace({ account, checking, sessionError, onSignedIn }: {
   const [profileBusy, setProfileBusy] = useState(false)
   const [profileError, setProfileError] = useState('')
   const [profileNotice, setProfileNotice] = useState('')
+  const [photoUrls, setPhotoUrls] = useState<Record<string, string>>({})
   const [colorPromptId, setColorPromptId] = useState<string>()
   const [page, id, section, parent] = route.split('/')
+  const accountPhotoPath = account?.profile.avatar_photo_path ?? undefined
+  const activePhotoUrl = accountPhotoPath ? photoUrls[accountPhotoPath] : undefined
   const state = account ? {
     ...localState,
-    profile: accountStudentProfile(localState.profile, account.profile, profileDraft),
+    profile: accountStudentProfile(localState.profile, account.profile, profileDraft, activePhotoUrl),
     completed: account.profile.onboarding_completed,
   } : localState
   const { profile } = state
@@ -181,6 +186,67 @@ function Workspace({ account, checking, sessionError, onSignedIn }: {
   }, [])
 
   useEffect(() => { saveDemo(localState, userId) }, [localState, userId])
+
+  useEffect(() => {
+    const photoPath = account?.profile.avatar_photo_path
+    if (!account || account.profile.avatar_mode !== 'photo' || !photoPath || photoUrls[photoPath]) return
+    let active = true
+    void createAvatarSignedUrl(photoPath).then((result) => {
+      if (!active || !mounted.current) return
+      if (result.ok) {
+        setPhotoUrls((current) => ({ ...current, [photoPath]: result.data }))
+      }
+    })
+    return () => { active = false }
+  }, [account, photoUrls])
+
+  async function saveAppearance(payload: AvatarSavePayload) {
+    if (account) {
+      const result = await saveAccountAppearance({
+        user: account.user,
+        previousProfile: account.profile,
+        avatar: payload.avatar,
+        mode: payload.mode,
+        newPhoto: payload.newPhoto,
+        removePhoto: payload.removePhoto,
+      })
+      if (!result.ok) {
+        throw new Error(result.error.message)
+      }
+      if (!mounted.current) return
+      account.onSaved(result.data.profile)
+      setState((current) => ({
+        ...current,
+        profile: { ...current.profile, avatar: payload.avatar },
+      }))
+      const savedPath = result.data.profile.avatar_photo_path
+      const localUrl = result.data.localPhotoUrl
+      const removedOld = result.data.removedOldPhotoPath
+      if ((savedPath && localUrl) || removedOld) {
+        setPhotoUrls((current) => {
+          const next = { ...current }
+          if (removedOld) delete next[removedOld]
+          if (savedPath && localUrl) next[savedPath] = localUrl
+          return next
+        })
+      }
+      return
+    }
+
+    setState((current) => ({
+      ...current,
+      profile: {
+        ...current.profile,
+        avatar: payload.avatar,
+        avatarMode: payload.mode,
+        avatarPhotoUrl: payload.newPhoto
+          ? payload.newPhoto.dataUrl
+          : payload.removePhoto
+            ? undefined
+            : current.profile.avatarPhotoUrl,
+      },
+    }))
+  }
 
   function changeProfile(patch: Partial<StudentProfile>) {
     if (account) {
@@ -275,7 +341,10 @@ function Workspace({ account, checking, sessionError, onSignedIn }: {
     const editing = id === 'edit' && state.completed
     content = <RulesPage profile={profile} step={state.step} editing={editing} onChange={changeProfile}
       onStep={(step) => setState((current) => ({ ...current, step }))}
-      onFinish={finishProfile} account={account ? {
+      onFinish={finishProfile}
+      isAccount={Boolean(account)}
+      onSaveAppearance={saveAppearance}
+      account={account ? {
         busy: profileBusy, error: profileError, notice: profileNotice, onSave: () => { void saveAccountProfile(false) },
       } : undefined} />
   } else {
@@ -343,10 +412,10 @@ function Workspace({ account, checking, sessionError, onSignedIn }: {
       }
       case 'me':
         active = 'me'
-        content = <OwnProfilePage state={state} onChange={changeProfile} onVerify={() => changeProfile({ verified: true })}
+        content = <OwnProfilePage state={state} onChange={changeProfile} onSaveAppearance={saveAppearance} onVerify={() => changeProfile({ verified: true })}
           account={account ? { ...account, profile: account.profile } : undefined}
           onUnblock={(studentId) => setState((current) => ({ ...current, blocked: current.blocked.filter((item) => item !== studentId) }))}
-          onReset={() => { setState(freshDemo()); setProfileDraft({}); setColorPromptId(undefined); go('home') }} />
+          onReset={() => { setState(freshDemo()); setProfileDraft({}); setPhotoUrls({}); setColorPromptId(undefined); go('home') }} />
         break
       default:
         content = <HomePage hasProfile={state.completed} hasDraft={Boolean(profile.name || profile.age || state.step)}
@@ -355,5 +424,6 @@ function Workspace({ account, checking, sessionError, onSignedIn }: {
     }
   }
 
-  return <div className="app">{content}{active && <BottomNav active={active} avatarReminder={!profile.avatar} />}</div>
+  const hasAppearance = Boolean(profile.avatar || (profile.avatarMode === 'photo' && profile.avatarPhotoUrl))
+  return <div className="app">{content}{active && <BottomNav active={active} avatarReminder={!hasAppearance} />}</div>
 }

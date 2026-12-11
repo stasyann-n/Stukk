@@ -6,11 +6,11 @@ const messages: Record<ApiErrorCode, string> = {
   email_not_confirmed: 'Спочатку підтвердьте email за посиланням із листа.',
   weak_password: 'Цей пароль не відповідає вимогам безпеки. Оберіть надійніший.',
   rate_limited: 'Забагато спроб. Зачекайте й повторіть.',
-  unauthenticated: 'Увійдіть в акаунт і повторіть.',
+  unauthenticated: 'Сесія авторизації завершилася або неактивна. Увійди в акаунт і повтори спробу.',
   forbidden: 'У вас немає доступу до цієї дії.',
   profile_not_found: 'Профіль не знайдено. Перевірте, чи створено його для вашого акаунта.',
   configuration: 'Перевірте налаштування Supabase, адреси повернення й міграцію профілів.',
-  network: 'Supabase тимчасово недоступний. Перевірте з’єднання й повторіть.',
+  network: 'Немає з’єднання або Supabase тимчасово недоступний. Перевірте інтернет і повторіть.',
   aborted: 'Запит скасовано.',
   unexpected: 'Не вдалося виконати дію. Повторіть спробу.',
   invalid_callback: 'Посилання недійсне, прострочене або вже використане. Відкрийте його в браузері, де зробили запит, або запросіть новий лист.',
@@ -45,7 +45,9 @@ export function failure(error: unknown): { ok: false; error: ApiError } {
         return failure(new ApiRequestError('validation', 'Перевірте поля профілю. Для завершення анкети заповніть ім’я, університет, місто навчання та місто пошуку житла.'))
       case '42501': code = 'forbidden'; break
       case 'PGRST116': code = 'profile_not_found'; break
+      case 'PGRST204':
       case 'PGRST205':
+      case '42703':
       case '42P01': code = 'configuration'; break
     }
   }
