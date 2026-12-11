@@ -50,7 +50,7 @@ const result = spawnSync('psql', [
     PGUSER: user,
     PGPASSWORD: password,
     PGSSLMODE: 'verify-full',
-    PGSSLROOTCERT: 'system',
+    PGSSLROOTCERT: process.env.PGSSLROOTCERT || 'system',
     PGCONNECT_TIMEOUT: '5',
   },
   input: `
