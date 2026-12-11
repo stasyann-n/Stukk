@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { ResumeOnboardingCard } from '../components/AuthControls'
 import { Modal } from '../components/Controls'
 import AvatarEditor from '../components/AvatarEditor'
 import Icon from '../components/Icon'
@@ -9,11 +10,12 @@ import { isDiscoverable, studentById } from '../data/demo'
 import { statuses } from '../data/questions'
 import type { CurrentUser } from '../types/api'
 import type { DemoState, SearchStatus, Student, StudentProfile } from '../types/demo'
+import type { Profile } from '../types/profile'
 
 export function OwnProfilePage({ state, onChange, onVerify, onUnblock, onReset, account }: {
   state: DemoState; onChange: (patch: Partial<StudentProfile>) => void; onVerify: () => void;
   onUnblock: (id: string) => void; onReset: () => void
-  account?: { user: CurrentUser; onSignOut: () => void; signingOut: boolean; signOutError: string }
+  account?: { user: CurrentUser; profile?: Profile; onSignOut: () => void; signingOut: boolean; signOutError: string }
 }) {
   const [reset, setReset] = useState(false)
   const [editAvatar, setEditAvatar] = useState(false)
@@ -27,7 +29,11 @@ export function OwnProfilePage({ state, onChange, onVerify, onUnblock, onReset, 
       {!profile.avatar && <span aria-hidden="true" />}{profile.avatar ? 'Редагувати аватар' : 'Створи свій аватар'}
     </button>
     {profile.bio && <p>{profile.bio}</p>}
-    <a className="button button--primary" href={state.completed ? '#rules/edit' : '#rules'}>{state.completed ? 'Редагувати анкету' : 'Продовжити анкету'}</a>
+    {state.completed ? (
+      <a className="button button--primary" href="#rules/edit">Редагувати анкету</a>
+    ) : (
+      <ResumeOnboardingCard step={state.step} serverProfile={account?.profile} />
+    )}
     <section className="panel stack">
       <h2>Налаштування</h2>
       <label className="field">Статус пошуку
@@ -39,8 +45,13 @@ export function OwnProfilePage({ state, onChange, onVerify, onUnblock, onReset, 
       <button type="button" className="chip" onClick={() => setVisibility(true)}>Як мене бачать у пошуку?</button>
       {account ? <div className="stack">
         <h3>Акаунт</h3>
-        {account.user.email && <p>{account.user.email}</p>}
-        <p className="muted">{account.user.emailConfirmed ? 'Пошту підтверджено' : 'Пошту ще не підтверджено'}</p>
+        {account.user.email && <p className="auth-email-pill">{account.user.email}</p>}
+        <div className="item-tags">
+          <span className={`tag${account.user.emailConfirmed ? ' verified' : ''}`}>
+            {account.user.emailConfirmed && <Icon name="check" />}
+            {account.user.emailConfirmed ? 'Пошту підтверджено' : 'Пошту ще не підтверджено'}
+          </span>
+        </div>
         {account.signOutError && <p className="conflict" role="alert">{account.signOutError}</p>}
         <button type="button" className="chip" disabled={account.signingOut} onClick={account.onSignOut}>
           {account.signingOut ? 'Завершуємо сеанс…' : 'Вийти з акаунта'}

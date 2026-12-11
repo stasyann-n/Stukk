@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { AuthShell, AuthStatusCard } from './components/AuthControls'
 import { BottomNav } from './components/Navigation'
 import { accountProfilePatch, accountStudentProfile } from './data/account-profile'
 import { add, applyToGroup, decideApplication, knock, leaveGroup, newId, removeMember, setGroupColor, toggle, upsertGroup } from './data/actions'
@@ -21,10 +22,29 @@ import { useAccountSession } from './useAccountSession'
 const readRoute = () => window.location.hash.slice(1)
 const go = (route: string) => { window.location.hash = route }
 
+const DevAuthShowcase = import.meta.env.DEV ? lazy(() => import('./pages/AuthUiShowcase')) : null
+
 export default function App() {
   const path = window.location.pathname
-  if (path === '/auth/callback' || path === '/auth/callback/') return <AuthLinkPage recovery={false} />
-  if (path === '/reset-password' || path === '/reset-password/') return <AuthLinkPage recovery />
+  const [route, setRoute] = useState(readRoute)
+
+  useEffect(() => {
+    if (!import.meta.env.DEV) return
+    const sync = () => setRoute(readRoute())
+    window.addEventListener('hashchange', sync)
+    return () => window.removeEventListener('hashchange', sync)
+  }, [])
+
+  if (DevAuthShowcase && route.startsWith('dev-auth-preview')) {
+    const subpath = route.slice('dev-auth-preview'.length).replace(/^\/+/, '')
+    return (
+      <Suspense fallback={<main className="screen auth-screen"><p role="status">Завантажуємо прев’ю…</p></main>}>
+        <DevAuthShowcase subpath={subpath} />
+      </Suspense>
+    )
+  }
+  if (path === '/auth/callback' || path === '/auth/callback/') return <div className="app"><AuthLinkPage recovery={false} /></div>
+  if (path === '/reset-password' || path === '/reset-password/') return <div className="app"><AuthLinkPage recovery /></div>
   return <SessionWorkspace />
 }
 
@@ -84,18 +104,40 @@ function AccountWorkspace({ user, onSignedOut }: { user: CurrentUser; onSignedOu
   }
 
   if (!profile) {
-    return <main className="screen detail-page stack">
-      <h1>Твій профіль</h1>
-      {loadError ? <>
-        <p className="conflict" role="alert">{loadError}</p>
-        <button type="button" className="button button--primary" onClick={() => {
-          setLoadError('')
-          setAttempt((current) => current + 1)
-        }}>Спробувати ще раз</button>
-      </> : <p role="status">Завантажуємо профіль…</p>}
-      {signOutError && <p className="conflict" role="alert">{signOutError}</p>}
-      <button type="button" className="button button--secondary" onClick={leaveAccount} disabled={signingOut}>Вийти з акаунта</button>
-    </main>
+    return (
+      <div className="app">
+        <AuthShell
+        title="Твій профіль"
+        subtitle={loadError ? 'Виникла проблема під час завантаження даних акаунта.' : 'Перевіряємо збережену анкету та налаштування.'}
+      >
+        <AuthStatusCard
+          tone={loadError ? 'error' : 'loading'}
+          icon={loadError ? 'alert' : 'refresh'}
+          title={loadError ? 'Не вдалося завантажити профіль' : 'Завантажуємо профіль…'}
+          statusText={loadError || 'Завантажуємо профіль…'}
+          statusRole={loadError ? 'alert' : 'status'}
+          description={loadError ? 'Перевір з’єднання з мережею та спробуй ще раз.' : 'Це займе лише мить.'}
+        >
+          {loadError && (
+            <button
+              type="button"
+              className="button button--primary"
+              onClick={() => {
+                setLoadError('')
+                setAttempt((current) => current + 1)
+              }}
+            >
+              Спробувати ще раз
+            </button>
+          )}
+          {signOutError && <p className="conflict" role="alert">{signOutError}</p>}
+          <button type="button" className="button button--secondary" onClick={leaveAccount} disabled={signingOut}>
+            Вийти з акаунта
+          </button>
+        </AuthStatusCard>
+      </AuthShell>
+      </div>
+    )
   }
 
   return <Workspace account={{ user, profile, onSaved: setProfile, onSignOut: leaveAccount, signingOut, signOutError }} />
@@ -302,12 +344,13 @@ function Workspace({ account, checking, sessionError, onSignedIn }: {
       case 'me':
         active = 'me'
         content = <OwnProfilePage state={state} onChange={changeProfile} onVerify={() => changeProfile({ verified: true })}
-          account={account}
+          account={account ? { ...account, profile: account.profile } : undefined}
           onUnblock={(studentId) => setState((current) => ({ ...current, blocked: current.blocked.filter((item) => item !== studentId) }))}
           onReset={() => { setState(freshDemo()); setProfileDraft({}); setColorPromptId(undefined); go('home') }} />
         break
       default:
         content = <HomePage hasProfile={state.completed} hasDraft={Boolean(profile.name || profile.age || state.step)}
+          step={state.step} serverProfile={account?.profile}
           onDemo={account ? undefined : openDemo} account={Boolean(account)} checking={checking} sessionError={sessionError} />
     }
   }
