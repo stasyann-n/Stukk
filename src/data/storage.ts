@@ -3,17 +3,37 @@ import { migrateAvatar } from './avatar'
 import { normalizeMemberColors } from './groupColors'
 import { migrateRules } from './groupRules'
 import { cityById, findCityByName, findLegacyUniversity, officialDistricts, universityById } from './catalogs'
-import type { DemoState, StudentProfile } from '../types/demo'
+import type { AvatarMode, DemoState, StudentProfile } from '../types/demo'
 import { emptyProfile, freshDemo, personalKey, studentById } from './demo'
 
 const key = 'stuk:demo:v2'
 const legacyKey = 'stuk:demo:v1'
 const storageKey = (userId?: string) => userId ? `stuk:account:v1:${userId}` : key
 
+function normalizeAvatarMode(value: unknown, hasPhoto: boolean): AvatarMode | undefined {
+  if (value === 'photo' && hasPhoto) return 'photo'
+  if (value === 'avatar' || value === 'photo') return 'avatar'
+  return undefined
+}
+
+function normalizePhotoUrl(value: unknown): string | undefined {
+  return typeof value === 'string' && value.startsWith('data:image/') ? value : undefined
+}
+
 function localAccountProfile(profile: StudentProfile): StudentProfile {
   return {
-    ...profile, name: emptyProfile.name, universityId: undefined, university: emptyProfile.university,
-    city: emptyProfile.city, studyCityId: undefined, targetCityId: undefined, targetCity: emptyProfile.targetCity, verified: false,
+    ...profile,
+    name: emptyProfile.name,
+    universityId: undefined,
+    university: emptyProfile.university,
+    city: emptyProfile.city,
+    studyCityId: undefined,
+    targetCityId: undefined,
+    targetCity: emptyProfile.targetCity,
+    avatarMode: undefined,
+    avatarPhotoUrl: undefined,
+    avatarPhotoPath: undefined,
+    verified: false,
   }
 }
 
@@ -22,9 +42,12 @@ function migrateProfile(saved: StudentProfile & { joinGroup?: boolean }): Studen
   const university = profile.universityId ? universityById.get(profile.universityId)
     : findLegacyUniversity(profile.university, profile.city)
   const city = cityById.get(profile.targetCityId ?? '') ?? findCityByName(profile.targetCity)
+  const avatarPhotoUrl = normalizePhotoUrl(profile.avatarPhotoUrl)
   return {
     ...profile,
     avatar: migrateAvatar(profile.avatar),
+    avatarPhotoUrl,
+    avatarMode: normalizeAvatarMode(profile.avatarMode, Boolean(avatarPhotoUrl)),
     universityId: university?.id ?? profile.universityId,
     university: university?.name ?? profile.university,
     city: university?.city ?? profile.city,

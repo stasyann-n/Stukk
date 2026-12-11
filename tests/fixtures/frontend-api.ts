@@ -1,2 +1,6 @@
 export * as auth from '../../src/data/auth'
 export * as profiles from '../../src/data/profiles'
+export * as avatar from '../../src/data/avatar'
+export * as avatarStorage from '../../src/data/avatar-storage'
+export * as accountProfile from '../../src/data/account-profile'
+export * as demo from '../../src/data/demo'

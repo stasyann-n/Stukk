@@ -1,4 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react'
+import AvatarEditor, { type AvatarSavePayload } from '../components/AvatarEditor'
 import { Modal, Progress, Tiles } from '../components/Controls'
 import { EntryDoors } from '../components/Illustrations'
 import Icon from '../components/Icon'
@@ -37,12 +38,15 @@ export function FinishedPage() {
   </main>
 }
 
-export default function RulesPage({ profile, step, editing, onChange, onStep, onFinish, account }: {
+export default function RulesPage({ profile, step, editing, onChange, onStep, onFinish, onSaveAppearance, isAccount = false, account }: {
   profile: StudentProfile; step: number; editing: boolean; onChange: (patch: Partial<StudentProfile>) => void;
   onStep: (step: number) => void; onFinish: () => void
+  onSaveAppearance?: (payload: AvatarSavePayload) => Promise<void> | void
+  isAccount?: boolean
   account?: { busy: boolean; error: string; notice: string; onSave: () => void }
 }) {
   const [preview, setPreview] = useState(false)
+  const [editAvatar, setEditAvatar] = useState(false)
   const [direction, setDirection] = useState('forward')
   const [invalidName, setInvalidName] = useState(false)
   const [invalidMoveIn, setInvalidMoveIn] = useState<string>()
@@ -169,7 +173,14 @@ export default function RulesPage({ profile, step, editing, onChange, onStep, on
             onChange={(value) => onChange({ interests: toggle(profile.interests, value) })} />
           <label className="field">Кілька слів про себе<textarea rows={3} maxLength={420} value={profile.bio} onChange={(event) => onChange({ bio: event.target.value })} /></label>
           <label className="field">Якими ти бачиш ідеальних співмешканців?<textarea rows={3} maxLength={420} value={profile.ideal} onChange={(event) => onChange({ ideal: event.target.value })} /></label>
-          <button type="button" className="button button--secondary" onClick={() => setPreview(true)}>Попередній перегляд</button>
+          <div className="fields-pair fields-pair--even">
+            {onSaveAppearance && (
+              <button type="button" className="button button--secondary" onClick={() => setEditAvatar(true)}>
+                Налаштувати аватар
+              </button>
+            )}
+            <button type="button" className="button button--secondary" onClick={() => setPreview(true)}>Попередній перегляд</button>
+          </div>
         </>}
       </div>
       {account?.error && <p className="conflict" role="alert">{account.error}</p>}
@@ -185,5 +196,18 @@ export default function RulesPage({ profile, step, editing, onChange, onStep, on
     {preview && <Modal title="Попередній перегляд" onClose={() => setPreview(false)}>
       <div className="stack"><ProfileIntro profile={profile} />{profile.bio && <p>{profile.bio}</p>}<ProfileFacts profile={profile} /></div>
     </Modal>}
+    {editAvatar && onSaveAppearance && (
+      <AvatarEditor
+        avatar={profile.avatar}
+        initialMode={profile.avatarMode ?? 'avatar'}
+        savedPhotoUrl={profile.avatarPhotoUrl}
+        isAccount={isAccount}
+        onClose={() => setEditAvatar(false)}
+        onSave={async (payload) => {
+          await onSaveAppearance(payload)
+          setEditAvatar(false)
+        }}
+      />
+    )}
   </main>
 }
