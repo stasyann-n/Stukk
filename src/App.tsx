@@ -254,6 +254,7 @@ function Workspace({ account, checking, sessionError, onSignedIn }: {
         const student = id && !state.blocked.includes(id) ? studentById(id) : undefined
         const back = section === 'chat' ? `#chat/person/${id}` : section === 'group' ? `#groups/${parent}`
           : section === 'catalog' || section === 'saved' || section === 'requests' ? `#doors/${section}` : '#doors'
+        active = section === 'group' ? 'groups' : section === 'chat' ? 'chat' : 'doors'
         content = student ? <ProfilePage key={student.id} student={student} state={state} back={back}
           onKnock={() => onKnock(student.id)} onSave={() => onSave(student.id)}
           onBlock={() => {
