@@ -5,6 +5,7 @@ type ChatHarness = {
   api: typeof import('../src/data/chat-api')
   client: ReturnType<typeof import('../src/data/supabase').getSupabaseClient>
   received: ChatMessage[]
+  listening: boolean
   cleanup?: () => void
 }
 
@@ -27,7 +28,7 @@ async function signIn(page: Page, account: string) {
     const { signIn } = await import('/src/data/auth.ts')
     const { getSupabaseClient } = await import('/src/data/supabase.ts')
     const api = await import('/src/data/chat-api.ts')
-    window.chatHarness = { api, client: getSupabaseClient(), received: [] }
+    window.chatHarness = { api, client: getSupabaseClient(), received: [], listening: false }
     return signIn(details)
   }, credentials(account))
   if (!result.ok) throw new Error(result.error.message)
@@ -40,10 +41,12 @@ async function listen(page: Page, id: string) {
     harness.cleanup = harness.api.subscribeToChatMessages(conversationId, (message) => {
       harness.received.push(message)
     })
+    const [channel] = harness.client.getChannels()
+    channel.on('system', {}, ({ extension, status }) => {
+      if (extension === 'postgres_changes' && status === 'ok') harness.listening = true
+    })
   }, id)
-  await expect.poll(() => page.evaluate(() =>
-    window.chatHarness.client.getChannels().some((channel) => channel.state === 'joined'),
-  )).toBe(true)
+  await expect.poll(() => page.evaluate(() => window.chatHarness.listening), { timeout: 15_000 }).toBe(true)
 }
 
 test('direct chat across browser sessions against a test Supabase project', async ({ browser }) => {

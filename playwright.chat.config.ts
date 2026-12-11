@@ -12,7 +12,8 @@ export default defineConfig({
     launchOptions: executablePath ? { executablePath } : undefined,
   },
   webServer: {
-    command: 'npm run dev -- --host 127.0.0.1 --port 4188 --strictPort',
+    command: 'npm run dev -- --host 127.0.0.1 --port 4188 --strictPort --bypass-lock',
     url: 'http://127.0.0.1:4188/auth-test.html',
+    gracefulShutdown: { signal: 'SIGTERM', timeout: 3000 },
   },
 })
