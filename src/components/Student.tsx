@@ -19,7 +19,7 @@ export function FitDetails({ fit }: { fit: ReturnType<typeof getCompatibility> }
     <header className="panel-heading"><h2>Ваш збіг</h2><Score fit={fit} /></header>
     <p className="muted">{fit.blocking ? 'Принципова вимога має пріоритет. Перевір позначені критерії.' : 'Оцінка ґрунтується на заповнених відповідях.'}</p>
     <dl className="fit-details">{fit.rows.map(({ label, score, explanation, blocking }) => <div key={label}>
-      <dt>{label}<strong className={blocking ? 'conflict' : ''}>{blocking ? 'Розбіжність' : score === null ? 'Бракує даних' : `${score}%`}</strong></dt>
+      <dt>{label}<strong className={blocking ? 'conflict' : ''}>{blocking ? 'Розбіжність' : score === null ? 'Дані відсутні' : `${score}%`}</strong></dt>
       <dd>{explanation}</dd>
     </div>)}</dl>
   </section>

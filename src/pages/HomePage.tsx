@@ -33,7 +33,7 @@ export default function HomePage({
       <p className="entry__description">
         Студенти шукають співмешканців.<br />Постукай — і дізнайся, чи вам по дорозі.
       </p>
-
+      {!hasProfile && <AboutCard />}
       {checking && !account && (
         <div className="entry__status" role="status">
           <span className="spinner" aria-hidden="true" />
@@ -85,5 +85,19 @@ export default function HomePage({
         </div>
       )}
     </main>
+  )
+}
+
+function AboutCard() {
+  return (
+    <section className="about-card" aria-labelledby="about-title">
+      <h2 id="about-title">Що таке стук?</h2>
+      <p>Застосунок для студентів, які шукають співмешканців: без випадкових людей і зайвих анкет.</p>
+      <ul>
+        <li><span>1</span>Розкажи про свої звички, бюджет і місто</li>
+        <li><span>2</span>Дивись, з ким вам по дорозі, за відсотком сумісності</li>
+        <li><span>3</span>Постукай у двері: якщо взаємно, відкриється чат. Або збери групу для спільного пошуку житла</li>
+      </ul>
+    </section>
   )
 }

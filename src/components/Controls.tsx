@@ -47,19 +47,23 @@ export function Modal({ title, children, onClose }: { title: string; children: R
   const ref = useRef<HTMLDialogElement>(null)
   const heading = useId()
   useEffect(() => {
+    // Non-modal dialog (show, not showModal): the top layer would hide the bottom navigation.
     const dialog = ref.current
-    dialog?.showModal()
+    dialog?.show()
     return () => dialog?.close()
   }, [])
 
   return (
-    <dialog className="modal" ref={ref} aria-labelledby={heading}
-      onCancel={(event) => { event.preventDefault(); onClose() }}>
-      <header><h2 id={heading}>{title}</h2>
-        <button type="button" className="icon-button" aria-label="Закрити" onClick={onClose}><Icon name="close" /></button>
-      </header>
-      {children}
-    </dialog>
+    <>
+      <div className="modal-backdrop" onClick={onClose} aria-hidden="true" />
+      <dialog className="modal" ref={ref} aria-labelledby={heading} aria-modal="true"
+        onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); onClose() } }}>
+        <header><h2 id={heading}>{title}</h2>
+          <button type="button" className="icon-button" aria-label="Закрити" onClick={onClose}><Icon name="close" /></button>
+        </header>
+        {children}
+      </dialog>
+    </>
   )
 }
 
