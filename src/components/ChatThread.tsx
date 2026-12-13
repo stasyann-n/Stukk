@@ -95,7 +95,7 @@ export default function ChatThread({ profile, messages, student, group, directNa
       {group && <a className="chat__profile" href={`#groups/${group.id}`}>Учасники</a>}
     </header>
     {notice && <div className="chat-notice">{notice}</div>}
-    <div className="chat__thread" role="log" aria-label="Історія повідомлень" tabIndex={0} ref={log} onScroll={onScroll}>
+    <div className="chat__thread" role="log" aria-label="Історія повідомлень" ref={log} onScroll={onScroll}>
       {student && <div className="match-notice"><DoorMark /><div>
         <strong>Двері відчинено</strong>
         <p>Ви постукали одне одному. Час познайомитися!</p>

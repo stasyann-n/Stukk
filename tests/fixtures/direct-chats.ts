@@ -72,7 +72,7 @@ export function chatServer() {
       if (pathname === '/rest/v1/conversations') return route.fulfill({ json: chats })
       if (pathname !== '/rest/v1/messages') throw new Error('Unexpected request: ' + pathname)
       if (request.method() === 'POST') {
-        expect(Object.keys(body).sort()).toEqual(['conversation_id', 'text'])
+        expect(body).toEqual({ conversation_id: expect.any(String), text: expect.any(String) })
         expect(chats.some(({ id }) => id === body.conversation_id)).toBe(true)
         const row = { ...body, id: randomUUID(), sender_id: user.id, created_at: new Date().toISOString() }
         messages.push(row)
