@@ -10,6 +10,7 @@
 }
 
 .direct-avatar svg { inline-size: 24px; block-size: 24px; }
+.message-run .direct-avatar { inline-size: 29px; block-size: 34px; }
 .panel > .chat-row { min-inline-size: 0; }
 .direct-retry { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .direct-retry p { flex: 1 1 180px; }

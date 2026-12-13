@@ -1,4 +1,5 @@
 import type { ConversationRow, MessageRow } from './chat'
+import type { Discovery, KnockFunctions } from './knocks'
 
 export type Profile = {
   id: string
@@ -18,6 +19,12 @@ export type ProfileFields = Pick<Profile,
 export type Database = {
   public: {
     Tables: {
+      student_discovery: {
+        Row: Discovery
+        Insert: never
+        Update: never
+        Relationships: []
+      }
       profiles: {
         Row: Profile
         Insert: never
@@ -44,7 +51,7 @@ export type Database = {
       }
     }
     Views: Record<never, never>
-    Functions: {
+    Functions: KnockFunctions & {
       stukk_get_or_create_direct_conversation: {
         Args: { other_user_id: string }
         Returns: ConversationRow

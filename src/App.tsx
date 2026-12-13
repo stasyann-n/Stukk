@@ -9,6 +9,7 @@ import { readDemo, saveDemo } from './data/storage'
 import AuthPage, { AuthLinkPage } from './pages/AuthPage'
 import ChatPage, { ChatsPage } from './pages/ChatPage'
 import DirectChats from './pages/DirectChats'
+import AccountDoors from './pages/AccountDoors'
 import DoorsPage from './pages/DoorsPage'
 import GroupsPage, { GroupPage } from './pages/GroupsPage'
 import HomePage from './pages/HomePage'
@@ -18,6 +19,7 @@ import type { CurrentUser, ProfilePatch } from './types/api'
 import type { Group, StudentProfile } from './types/demo'
 import type { Profile } from './types/profile'
 import { useAccountSession } from './useAccountSession'
+import { DiscoveryContext, useDiscovery } from './useDiscovery'
 
 const readRoute = () => window.location.hash.slice(1)
 const go = (route: string) => { window.location.hash = route }
@@ -109,7 +111,10 @@ function Workspace({ account, checking, sessionError, onSignedIn }: {
   onSignedIn?: (user: CurrentUser) => void
 }) {
   const [route, setRoute] = useState(readRoute)
-  const [localState, setState] = useState(() => readDemo(account?.user.id))
+  const [storedState, setState] = useState(() => readDemo(account?.user.id))
+  const userId = account?.user.id
+  const discovery = useDiscovery(account?.profile.onboarding_completed ? userId : undefined, storedState.profile)
+  const localState = { ...storedState, profile: discovery.profile }
   const [profileDraft, setProfileDraft] = useState<ProfilePatch>({})
   const [profileBusy, setProfileBusy] = useState(false)
   const [profileError, setProfileError] = useState('')
@@ -122,7 +127,6 @@ function Workspace({ account, checking, sessionError, onSignedIn }: {
     completed: account.profile.onboarding_completed,
   } : localState
   const { profile } = state
-  const userId = account?.user.id
   const mounted = useRef(false)
 
   useLayoutEffect(() => {
@@ -139,10 +143,11 @@ function Workspace({ account, checking, sessionError, onSignedIn }: {
     return () => window.removeEventListener('hashchange', navigate)
   }, [])
 
-  useEffect(() => { saveDemo(localState, userId) }, [localState, userId])
+  useEffect(() => { saveDemo(storedState, userId) }, [storedState, userId])
 
   function changeProfile(patch: Partial<StudentProfile>) {
     if (account) {
+      if (patch.avatar && discovery.ready) void discovery.save({ avatar: patch.avatar })
       setProfileDraft((current) => ({ ...current, ...accountProfilePatch(patch) }))
       setProfileError('')
       setProfileNotice('')
@@ -244,7 +249,11 @@ function Workspace({ account, checking, sessionError, onSignedIn }: {
         break
       case 'doors':
         active = 'doors'
-        content = <DoorsPage state={state} tab={id === 'catalog' || id === 'saved' ? id : 'recommended'} requests={id === 'requests'}
+        if (userId && (!id || (id === 'requests' && section !== 'demo'))) {
+          content = <AccountDoors userId={userId} requests={id === 'requests'} />
+          break
+        }
+        content = <DoorsPage state={state} accountDemo={Boolean(userId)} tab={id === 'catalog' || id === 'saved' ? id : 'recommended'} requests={id === 'requests'}
           comparing={id === 'saved' && section === 'compare'}
           onKnock={onKnock} onSave={onSave}
           onSkip={(studentId) => setState((current) => ({ ...current, skipped: add(current.skipped, studentId) }))}
@@ -254,8 +263,10 @@ function Workspace({ account, checking, sessionError, onSignedIn }: {
       case 'profile':
       case 'student': {
         const student = id && !state.blocked.includes(id) ? studentById(id) : undefined
+        const demoSearch = userId ? '#doors/recommended' : '#doors'
+        const demoRequests = userId ? '#doors/requests/demo' : '#doors/requests'
         const back = section === 'chat' ? `#chat/person/${id}` : section === 'group' ? `#groups/${parent}`
-          : section === 'catalog' || section === 'saved' || section === 'requests' ? `#doors/${section}` : '#doors'
+          : section === 'catalog' || section === 'saved' ? `#doors/${section}` : section === 'requests' ? demoRequests : demoSearch
         active = section === 'group' ? 'groups' : section === 'chat' ? 'chat' : 'doors'
         content = student ? <ProfilePage key={student.id} student={student} state={state} back={back}
           onKnock={() => onKnock(student.id)} onSave={() => onSave(student.id)}
@@ -317,6 +328,7 @@ function Workspace({ account, checking, sessionError, onSignedIn }: {
         content = <HomePage hasProfile={state.completed} hasDraft={Boolean(profile.name || profile.age || state.step)}
           onDemo={account ? undefined : openDemo} account={Boolean(account)} checking={checking} sessionError={sessionError} />
     }
+    if (userId && state.completed) content = <DiscoveryContext value={discovery}>{content}</DiscoveryContext>
   }
 
   return <div className="app">{content}{active && <BottomNav active={active} avatarReminder={!profile.avatar} />}</div>

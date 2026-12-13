@@ -1,9 +1,11 @@
 import { useMemo } from 'react'
-import ChatThread, { DirectAvatar } from '../components/ChatThread'
+import ChatThread from '../components/ChatThread'
+import DirectAvatar from '../components/DirectAvatar'
 import { BackLink } from '../components/Navigation'
 import { me } from '../data/demo'
 import { messageTimestamp } from '../data/messages'
 import type { StudentProfile } from '../types/demo'
+import type { DirectIdentity } from '../types/knocks'
 import { useDirectConversations, useDirectMessages } from '../useDirectChats'
 import '../styles/direct-chats.css'
 
@@ -14,14 +16,14 @@ function Retry({ message, retry }: { message: string; retry: () => void }) {
   </div>
 }
 
-function DirectChatRow({ id, name }: { id: string; name: string }) {
+function DirectChatRow({ id, peer }: { id: string; peer: DirectIdentity }) {
   const { messages, loading, error, disconnected, retry } = useDirectMessages(id, true)
   const preview = messages.at(-1)?.text ?? (loading ? 'Завантажуємо…' : 'Повідомлень поки немає')
   return <div className="panel">
     <a className="chat-row" href={`#chat/direct/${id}`}>
-      <DirectAvatar />
+      <DirectAvatar avatar={peer.avatar} />
       <div className="chat-row__summary">
-        <h2>{name}</h2>
+        <h2>{peer.name}</h2>
         <p>{error && !messages.length ? 'Повідомлення недоступні' : preview}</p>
       </div>
     </a>
@@ -31,7 +33,7 @@ function DirectChatRow({ id, name }: { id: string; name: string }) {
 
 type Thread = { id: string; profile: StudentProfile }
 
-function DirectThread({ userId, thread, name }: { userId: string; thread: Thread; name: string }) {
+function DirectThread({ userId, thread, peer }: { userId: string; thread: Thread; peer: DirectIdentity }) {
   const { messages, loading, error, disconnected, retry, send } = useDirectMessages(thread.id)
   const history = useMemo(() => messages.map((message) => ({
     id: message.id,
@@ -46,16 +48,19 @@ function DirectThread({ userId, thread, name }: { userId: string; thread: Thread
   } else if (loading) {
     notice = <p role="status" className="muted">Завантажуємо повідомлення…</p>
   }
-  return <ChatThread profile={thread.profile} directName={name} messages={history} notice={notice} onSend={send} />
+  return <ChatThread profile={thread.profile} peer={peer} messages={history} notice={notice} onSend={send} />
 }
 
 export default function DirectChats({ userId, thread }: { userId: string; thread?: Thread }) {
-  const { chats, error, retry } = useDirectConversations(userId)
-  // The API returns newest first and does not expose the other participant's profile.
-  const rows = chats?.map(({ id }, index) => ({ id, name: `Співрозмовник ${chats.length - index}` }))
+  const { chats, peers, error, retry } = useDirectConversations(userId)
+  const rows = chats?.map(({ id, participantIds }, index) => {
+    const identity = peers.get(id)
+    const peer = identity && identity.user_id !== userId && participantIds.includes(identity.user_id) ? identity : undefined
+    return { id, peer: { name: peer?.display_name || `Співрозмовник ${chats.length - index}`, avatar: peer?.avatar } }
+  })
   const selected = thread && rows?.find(({ id }) => id === thread.id)
   if (thread && selected) {
-    return <DirectThread key={selected.id} userId={userId} thread={thread} name={selected.name} />
+    return <DirectThread key={selected.id} userId={userId} thread={thread} peer={selected.peer} />
   }
 
   let status
@@ -67,6 +72,6 @@ export default function DirectChats({ userId, thread }: { userId: string; thread
   if (thread) return <main className="screen detail-page stack"><BackLink href="#chat" />{status}</main>
   return <>
     {status}
-    {rows?.map(({ id, name }) => <DirectChatRow key={id} id={id} name={name} />)}
+    {rows?.map(({ id, peer }) => <DirectChatRow key={id} id={id} peer={peer} />)}
   </>
 }

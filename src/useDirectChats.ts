@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
 import { listChatMessages, listDirectConversations, sendChatMessage, subscribeToChatMessages } from './data/chat-api'
 import type { ChatConversation, ChatMessage } from './types/chat'
+import { listChatPeers } from './data/knocks'
+import type { Peer } from './types/knocks'
 
 export function useDirectConversations(userId: string) {
   const [chats, setChats] = useState<ChatConversation[]>()
+  const [peers, setPeers] = useState(new Map<string, Peer>())
   const [error, setError] = useState('')
   const [attempt, setAttempt] = useState(0)
 
@@ -17,8 +20,13 @@ export function useDirectConversations(userId: string) {
         setError(result.error.message)
         return
       }
-      setChats(result.data.filter((chat) => chat.participantIds.includes(userId)))
+      const visible = result.data.filter((chat) => chat.participantIds.includes(userId))
+      setChats(visible)
       setError('')
+      if (!visible.length) return
+      const identities = await listChatPeers()
+      if (request !== version) return
+      if (identities.ok) setPeers(new Map(identities.data.map((peer) => [peer.conversation_id, peer])))
     }
 
     void load()
@@ -36,7 +44,7 @@ export function useDirectConversations(userId: string) {
     }
   }, [userId, attempt])
 
-  return { chats, error, retry: () => { setError(''); setAttempt((value) => value + 1) } }
+  return { chats, peers, error, retry: () => { setError(''); setAttempt((value) => value + 1) } }
 }
 
 function microseconds(timestamp: string) {

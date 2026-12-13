@@ -4,6 +4,8 @@ import type { ApiResult } from '../types/api'
 import type { ChatMessage } from '../types/chat'
 import type { Group, Message, Student, StudentProfile } from '../types/demo'
 import Conversation from './Conversation'
+import DirectAvatar from './DirectAvatar'
+import type { DirectIdentity } from '../types/knocks'
 import { GroupAvatars } from './GroupCard'
 import { DoorMark } from './Illustrations'
 import Icon from './Icon'
@@ -14,12 +16,12 @@ const suggestions = ['Як ти зазвичай розподіляєш побу
 const suggestionsLabels = ['Побутові обов’язки', 'Режим дня', 'Важливі домовленості']
 const bottomThreshold = 48
 
-export default function ChatThread({ profile, messages, student, group, directName, notice, onSend }: {
+export default function ChatThread({ profile, messages, student, group, peer, notice, onSend }: {
   profile: StudentProfile
   messages: readonly Message[]
   student?: Student
   group?: Group
-  directName?: string
+  peer?: DirectIdentity
   notice?: ReactNode
   onSend: (text: string) => void | Promise<ApiResult<ChatMessage>>
 }) {
@@ -84,10 +86,10 @@ export default function ChatThread({ profile, messages, student, group, directNa
   return <main className="chat" ref={chat}>
     <header className="chat__header">
       <BackLink href="#chat" />
-      {directName && <DirectAvatar />}
+      {peer && <DirectAvatar avatar={peer.avatar} />}
       {student && <Avatar profile={student} />}
       {group && <GroupAvatars group={group} profile={profile} compact />}
-      <div className="chat__identity"><h1>{directName ?? student?.name ?? group?.name}</h1>
+      <div className="chat__identity"><h1>{peer?.name ?? student?.name ?? group?.name}</h1>
         {fit && <Score fit={fit} />}
         {group && <p>Учасників: {group.members.length}</p>}
       </div>
@@ -100,10 +102,10 @@ export default function ChatThread({ profile, messages, student, group, directNa
         <strong>Двері відчинено</strong>
         <p>Ви постукали одне одному. Час познайомитися!</p>
       </div></div>}
-      <Conversation messages={messages} group={group} profile={profile} />
+      <Conversation messages={messages} group={group} profile={profile} peer={peer} />
       {!notice && !messages.length && <p className="chat__empty muted">У цьому чаті ще немає повідомлень.</p>}
     </div>
-    {(student || directName) && <div className="chat__suggestions" aria-label="Питання для знайомства">
+    {(student || peer) && <div className="chat__suggestions" aria-label="Питання для знайомства">
       {suggestionsLabels.map((label, index) => <button type="button" className="chip" key={label}
         onClick={() => { setDraft(suggestions[index]); composer.current?.focus({ preventScroll: true }) }}>{label}</button>)}
     </div>}
@@ -124,8 +126,4 @@ export default function ChatThread({ profile, messages, student, group, directNa
       <button className="icon-button button--primary" type="submit" aria-label="Надіслати" aria-busy={sending} disabled={sending || !draft.trim()}><Icon name="send" /></button>
     </form>
   </main>
-}
-
-export function DirectAvatar() {
-  return <span className="direct-avatar" aria-hidden="true"><Icon name="person" /></span>
 }
