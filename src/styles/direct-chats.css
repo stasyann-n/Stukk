@@ -1,0 +1,17 @@
+.direct-avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  inline-size: 38px;
+  block-size: 44px;
+  border-radius: 20px 20px 6px 6px;
+  background: var(--lavender);
+  color: var(--ink);
+}
+
+.direct-avatar svg { inline-size: 24px; block-size: 24px; }
+.panel > .chat-row { min-inline-size: 0; }
+.direct-retry { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.direct-retry p { flex: 1 1 180px; }
+.chat-notice { padding: 8px 16px; }
+.chat-send-error { padding: 6px 16px; font-size: 14px; }

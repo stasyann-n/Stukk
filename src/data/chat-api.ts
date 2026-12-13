@@ -50,24 +50,27 @@ export function listDirectConversations(): Promise<ApiResult<ChatConversation[]>
   })
 }
 
-export function listChatMessages(conversationId: string): Promise<ApiResult<ChatMessage[]>> {
+export function listChatMessages(
+  conversationId: string, options?: { latestOnly?: boolean; signal?: AbortSignal },
+): Promise<ApiResult<ChatMessage[]>> {
   return apiResult(async () => {
     requireUuid(conversationId)
     const client = getSupabaseClient()
     const messages: ChatMessage[] = []
+    const ascending = !options?.latestOnly
     let cursor: MessageRow | undefined
 
     while (true) {
       let query = client.from('messages').select().eq('conversation_id', conversationId)
-        .order('created_at').order('id').limit(historyPageSize)
+        .order('created_at', { ascending }).order('id', { ascending }).limit(options?.latestOnly ? 1 : historyPageSize)
       if (cursor) {
         query = query.or(`created_at.gt.${cursor.created_at},and(created_at.eq.${cursor.created_at},id.gt.${cursor.id})`)
       }
-      const { data, error, status } = await query
+      const { data, error, status } = await (options?.signal ? query.abortSignal(options.signal) : query)
       if (status === 0) throw new ApiRequestError('network')
       if (error) throw error
-      if (data.length === 0) return messages
       messages.push(...data.map(toMessage))
+      if (options?.latestOnly || data.length === 0) return messages
       cursor = data.at(-1)
     }
   })
@@ -86,7 +89,10 @@ export function sendChatMessage(conversationId: string, text: string): Promise<A
   })
 }
 
-type MessageListener = (message: ChatMessage) => void
+type MessageListener = {
+  onMessage: (message: ChatMessage) => void
+  onConnection?: (connected: boolean) => void
+}
 type ChatSubscription = {
   channel: RealtimeChannel | null
   listeners: Set<MessageListener>
@@ -94,18 +100,25 @@ type ChatSubscription = {
 const chatSubscriptions = new Map<string, ChatSubscription>()
 
 function openChatChannel(id: string, subscription: ChatSubscription): RealtimeChannel {
-  return getSupabaseClient().channel(`stukk-direct-chat:${id}`, { config: { private: true } })
+  const channel = getSupabaseClient().channel(`stukk-direct-chat:${id}`, { config: { private: true } })
+  return channel
     .on('broadcast', { event: 'INSERT' }, ({ payload }: { payload: { message: MessageRow } }) => {
+      if (subscription.channel !== channel || payload.message.conversation_id !== id) return
       const message = toMessage(payload.message)
-      for (const listener of subscription.listeners) listener(message)
+      for (const listener of subscription.listeners) listener.onMessage(message)
     })
-    .subscribe()
+    .subscribe((status) => {
+      if (subscription.channel !== channel) return
+      for (const listener of subscription.listeners) listener.onConnection?.(status === 'SUBSCRIBED')
+    })
 }
 
-export function subscribeToChatMessages(conversationId: string, onMessage: MessageListener): () => void {
+export function subscribeToChatMessages(
+  conversationId: string, onMessage: MessageListener['onMessage'], onConnection?: MessageListener['onConnection'],
+): () => void {
   requireUuid(conversationId)
   const id = conversationId.toLowerCase()
-  const listener: MessageListener = (message) => onMessage(message)
+  const listener = { onMessage, onConnection }
   let subscription = chatSubscriptions.get(id)
   if (subscription) {
     subscription.listeners.add(listener)
