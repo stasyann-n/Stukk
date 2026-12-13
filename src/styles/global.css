@@ -174,12 +174,6 @@ h1 { font-family: var(--display); font-weight: 800; line-height: 1.12; letter-sp
 
 /* Candidate cards */
 .doors { flex: 1; display: flex; flex-direction: column; }
-.doors__stage { position: relative; display: flex; justify-content: center; overflow: clip; padding-block-end: 12px; }
-.doors__side { position: absolute; inset-block: 47px 0; inline-size: min(78%, 360px); border-radius: 1000px 1000px 0 0; }
-.doors__side--left { inset-inline-end: 91%; background: var(--lavender); }
-.doors__side--right { inset-inline-start: 91%; background: var(--line); }
-.candidate { touch-action: pan-y pinch-zoom; position: relative; z-index: 0; display: block; inline-size: min(77%, 360px); border-radius: 1000px 1000px 28px 28px; }
-.candidate:focus-visible { outline-offset: -3px; }
 .candidate__body {
   position: relative;
   min-block-size: 168px;
@@ -546,7 +540,6 @@ body:has(.bottom-nav) .modal {
   line-height: 1.2;
 }
 .fit-label--conflict { background: #ffb19a; }
-.doors__stage { margin-block-start: 7px; }
 .candidate__score { inline-size: max-content; max-inline-size: 95%; padding: 5px 9px; }
 .candidate__score:has(.fit-label--conflict) { background: #ffb19a; }
 .candidate__score .fit-label { font-size: 13px; }

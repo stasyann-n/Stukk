@@ -3,6 +3,7 @@ import { ComparisonSelection, comparisonLimit } from '../components/ComparisonSe
 import { FilterBar, Segments } from '../components/Controls'
 import { Wordmark } from '../components/Navigation'
 import { Avatar, StudentCard, StudentRow } from '../components/Student'
+import SwipeDeck, { SwipeHints } from '../components/SwipeDeck'
 import { getCompatibility } from '../data/compatibility'
 import { isDiscoverable, students } from '../data/demo'
 import type { DemoState } from '../types/demo'
@@ -31,7 +32,7 @@ export default function DoorsPage({ state, accountDemo, requests, tab, comparing
   const recommended = results.filter(({ student }) => isDiscoverable(student) &&
     !state.skipped.includes(student.id) && !state.matches.includes(student.id) && !state.outgoing.includes(student.id))
     .sort((a, b) => Number(a.fit.blocking) - Number(b.fit.blocking) || (b.fit.score ?? -1) - (a.fit.score ?? -1))
-  const selected = recommended[0]
+  const [selected, next] = recommended
   const incoming = eligible.filter((student) => student.knockedFirst && !state.matches.includes(student.id) && !state.dismissed.includes(student.id))
   const outgoing = eligible.filter((student) => state.outgoing.includes(student.id))
   const shown = tab === 'saved' ? results.filter(({ student }) => state.saved.includes(student.id)) :
@@ -54,7 +55,10 @@ export default function DoorsPage({ state, accountDemo, requests, tab, comparing
     </header>
     <section className="content-pad stack">
       {accountDemo && <a className="chip" href="#doors">До студентів Stukk</a>}
-      <h1 className="page-title">{requests ? 'Запити' : 'Двері'}{accountDemo && ' · демо'}</h1>
+      <div className="panel-heading">
+        <h1 className="page-title">{requests ? 'Запити' : 'Двері'}{accountDemo && ' · демо'}</h1>
+        {!requests && tab === 'recommended' && selected && <SwipeHints />}
+      </div>
       {requests ? <Segments label="Тип запитів" items={[{ value: 'incoming', label: 'Отримані' }, { value: 'outgoing', label: 'Надіслані' }]} value={requestType} onChange={setRequestType} /> :
         <Segments label="Пошук співмешканців" items={tabs} value={tab} onChange={(value) => { window.location.hash = `doors/${value}` }} />}
     </section>
@@ -71,9 +75,13 @@ export default function DoorsPage({ state, accountDemo, requests, tab, comparing
         </article>
       })}
       {!(requestType === 'incoming' ? incoming : outgoing).length && <p className="empty-state">Тут поки немає запитів.</p>}
-    </section> : tab === 'recommended' ? selected ? <StudentCard key={selected.student.id} student={selected.student} fit={selected.fit}
-      saved={state.saved.includes(selected.student.id)}
-      onKnock={() => onKnock(selected.student.id)} onSave={() => onSave(selected.student.id)} onSkip={() => onSkip(selected.student.id)} />
+    </section> : tab === 'recommended' ? selected ? <SwipeDeck key={selected.student.id}
+      name={`${selected.student.name}, ${selected.student.age}`} href={`#student/${selected.student.id}/doors`}
+      next={next && <StudentCard {...next} />}
+      bookmark={{ saved: state.saved.includes(selected.student.id), onSave: () => onSave(selected.student.id) }}
+      onKnock={() => onKnock(selected.student.id)} onSkip={() => onSkip(selected.student.id)}>
+      <StudentCard {...selected} />
+    </SwipeDeck>
       : <section className="content-pad stack"><p className="empty-state">Ти переглянув/-ла всі доступні рекомендації.</p>
         {state.skipped.length > 0 && <button type="button" className="button button--secondary" onClick={onResetSkips}>Переглянути пропущених знову</button>}
         <a className="button button--primary" href="#doors/catalog">Відкрити каталог студентів</a>

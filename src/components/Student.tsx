@@ -1,4 +1,4 @@
-import { useRef, type PointerEvent, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import AvatarPreview from './AvatarPreview'
 import Icon from './Icon'
 import { getCompatibility } from '../data/compatibility'
@@ -80,23 +80,7 @@ export function StudentRow({ student, fit, href, saved, onSave, selection }: {
   </article>
 }
 
-export function StudentCard({ student, fit, saved, onSkip, onKnock, onSave }: {
-  student: Student; fit: ReturnType<typeof getCompatibility>; saved: boolean;
-  onSkip: () => void; onKnock: () => void; onSave: () => void
-}) {
-  const touch = useRef<{ x: number; y: number } | null>(null)
-  const swiped = useRef(false)
-  function endSwipe(event: PointerEvent) {
-    if (!touch.current) return
-    const x = event.clientX - touch.current.x
-    const y = event.clientY - touch.current.y
-    touch.current = null
-    if (Math.abs(x) < 56 || Math.abs(x) < 1.35 * Math.abs(y)) return
-    swiped.current = true
-    if (x < 0) onSkip()
-    else onKnock()
-  }
-
+export function StudentCard({ student, fit }: { student: Student; fit: ReturnType<typeof getCompatibility> }) {
   const cleaning = ['Прибирає щодня', 'Прибирає 2+ рази/тиж.', 'Прибирає щотижня', 'Прибирає за потреби']
   const visitors = ['Майже без гостей', 'Гості раз на міс.', 'Гості кілька разів', 'Гості щотижня', 'Часті гості']
   const badges = [
@@ -107,28 +91,13 @@ export function StudentCard({ student, fit, saved, onSkip, onKnock, onSave }: {
   ]
 
   return <>
-    <div className="doors__stage">
-      <div className="doors__side doors__side--left" aria-hidden="true" />
-      <a className="candidate" href={`#student/${student.id}/doors`} aria-label={`Профіль: ${student.name}, ${student.age}`}
-        draggable={false} onPointerDown={(event) => { touch.current = { x: event.clientX, y: event.clientY }; swiped.current = false }}
-        onPointerUp={endSwipe} onPointerCancel={() => { touch.current = null }}
-        onClick={(event) => { if (swiped.current && event.detail !== 0) event.preventDefault() }}>
-        <AvatarPreview profile={student} variant="card" />
-        <div className="candidate__body">
-          <div className="candidate__score"><Score fit={fit} /></div>
-          <h2>{student.name}, {student.age}</h2>
-          <p className="candidate__study">{study(student)} · {student.city}</p>
-          <ul className="candidate__tags">{badges.map((badge) => <li className="tag" key={badge}>{badge}</li>)}</ul>
-          <p className="candidate__note">{student.bio}</p>
-        </div>
-      </a>
-      <div className="doors__side doors__side--right" aria-hidden="true" />
-    </div>
-    <div className="doors__actions">
-      <button type="button" className="icon-button" aria-label="Пропустити" onClick={onSkip}><Icon name="close" /></button>
-      <button type="button" className="button button--primary" onClick={onKnock}><Icon name="knock" />Постукати
-      </button>
-      <button type="button" className="icon-button bookmark" aria-label="Зберегти профіль" aria-pressed={saved} onClick={onSave}><Icon name="bookmark" /></button>
+    <AvatarPreview profile={student} variant="card" />
+    <div className="candidate__body">
+      <div className="candidate__score"><Score fit={fit} /></div>
+      <h2>{student.name}, {student.age}</h2>
+      <p className="candidate__study">{study(student)} · {student.city}</p>
+      <ul className="candidate__tags">{badges.map((badge) => <li className="tag" key={badge}>{badge}</li>)}</ul>
+      <p className="candidate__note">{student.bio}</p>
     </div>
   </>
 }
