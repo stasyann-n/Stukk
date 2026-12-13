@@ -1,0 +1,188 @@
+import { randomUUID } from 'node:crypto'
+import { expect, test, type Page } from '@playwright/test'
+import { anna, chatServer, first, ira, ostap, second, signIn } from './fixtures/direct-chats'
+
+const row = (page: Page, id: string) => page.locator(`a[href="#chat/direct/${id}"]`)
+const draft = (page: Page) => page.getByRole('textbox', { name: 'Повідомлення' })
+const send = (page: Page) => page.getByRole('button', { name: 'Надіслати' })
+const retry = (page: Page) => page.getByRole('button', { name: 'Спробувати ще раз' })
+const incoming = (text: string, created_at: string) => ({
+  id: randomUUID(), conversation_id: first, sender_id: ostap.id, text, created_at,
+})
+
+function gate() {
+  let resolve!: () => void
+  const promise = new Promise<void>((release) => { resolve = release })
+  return { promise, resolve }
+}
+
+test('two sessions exchange messages, update previews and reload without storing chat text', async ({ page, browser }) => {
+  const server = chatServer()
+  const other = await browser.newPage({ viewport: { width: 1200, height: 900 } })
+  try {
+    await Promise.all([server.connect(page), server.connect(other)])
+    await Promise.all([signIn(page, anna), signIn(other, ostap)])
+    await expect(row(other, first)).toContainText('Повідомлень поки немає')
+    await row(page, first).click()
+    await expect(page.getByText('У цьому чаті ще немає повідомлень.')).toBeVisible()
+    await expect.poll(() => server.subscriptions(first)).toBe(2)
+
+    const hello = 'Перше повідомлення з акаунта А'
+    await draft(page).fill(hello)
+    await draft(page).press('Enter')
+    await expect(row(other, first)).toContainText(hello)
+    await expect(page.locator('.message-run--mine .message')).toHaveCount(1)
+    await row(other, first).click()
+    await expect(other.getByRole('log').getByText(hello)).toBeVisible()
+    await expect(other.locator('.message-run--mine')).toHaveCount(0)
+    await other.getByRole('button', { name: 'Режим дня' }).click()
+    await send(other).click()
+    await expect(page.getByText('Який у тебе режим дня?')).toBeVisible()
+    await expect(page.locator('.message')).toHaveCount(2)
+    await expect(page.locator('.message time').first()).toHaveAttribute('datetime', server.messages[0].created_at)
+    expect(server.messages).toHaveLength(2)
+    await page.reload()
+    await expect(page.locator('.message')).toHaveCount(2)
+    await expect(page.locator('.message-run--mine')).toContainText(hello)
+    expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain(hello)
+  } finally {
+    await other.close()
+  }
+})
+
+test('list and history errors can be retried, failed sends preserve the draft and repeated submits send once', async ({ page }) => {
+  const server = chatServer()
+  await server.connect(page)
+  const fail = { status: 403, json: { code: '42501' } }
+  await page.route('**/rest/v1/conversations?*', (route) => route.fulfill(fail), { times: 1 })
+  await signIn(page, anna)
+  await expect(page.getByRole('alert')).toBeVisible()
+  await retry(page).click()
+  await expect(row(page, first)).toContainText('Повідомлень поки немає')
+  await expect(row(page, second)).toContainText('Повідомлень поки немає')
+  await page.route('**/rest/v1/messages?*', (route) => route.fulfill(fail), { times: 1 })
+  await row(page, first).click()
+  await retry(page).click()
+  await expect(page.getByText('У цьому чаті ще немає повідомлень.')).toBeVisible()
+  await page.route('**/rest/v1/messages?*', (route) => route.fulfill(fail), { times: 1 })
+  await draft(page).fill('Повторна спроба')
+  await send(page).click()
+  await expect(page.getByRole('alert')).toBeVisible()
+  await expect(draft(page)).toHaveValue('Повторна спроба')
+  const hold = gate()
+  await page.route('**/rest/v1/messages?*', async (route) => {
+    await hold.promise
+    await route.fallback()
+  }, { times: 1 })
+  await draft(page).press('Enter')
+  await expect(send(page)).toBeDisabled()
+  await draft(page).press('Enter')
+  await draft(page).fill('Наступна чернетка')
+  hold.resolve()
+  await expect(page.locator('.message')).toHaveCount(1)
+  await expect(draft(page)).toHaveValue('Наступна чернетка')
+  expect(server.messages).toHaveLength(1)
+})
+
+test('late history merges with broadcasts and reconnect fills gaps in server order', async ({ page }) => {
+  const server = chatServer()
+  await server.connect(page)
+  await signIn(page, anna)
+  await expect(row(page, first)).toContainText('Повідомлень поки немає')
+  await expect(row(page, second)).toContainText('Повідомлень поки немає')
+  const started = gate()
+  const hold = gate()
+  const firstMessage = incoming('Перше', '2026-12-10T08:00:00Z')
+  const lastMessage = incoming('Третє', '2026-12-10T08:05:00Z')
+  await page.route('**/rest/v1/messages?*', async (route) => {
+    started.resolve()
+    await hold.promise
+    await route.fulfill({ json: [firstMessage, lastMessage] })
+  }, { times: 1 })
+  await row(page, first).click()
+  await started.promise
+  await expect.poll(() => server.subscriptions(first)).toBe(1)
+  server.publish(lastMessage)
+  await expect(page.getByText('Третє')).toBeVisible()
+  hold.resolve()
+  await expect(page.locator('.message p')).toHaveText(['Перше', 'Третє'])
+  server.messages.push(firstMessage, incoming('Друге', '2026-12-10T08:03:00Z'), lastMessage)
+  await page.evaluate(() => window.dispatchEvent(new Event('online')))
+  await expect(page.locator('.message p')).toHaveText(['Перше', 'Друге', 'Третє'])
+  await expect(page.locator('.message-run')).toHaveCount(1)
+  await expect(page.locator('.message-day__divider')).toHaveCount(1)
+  server.interrupt(first)
+  server.messages.push(incoming('Після відновлення каналу', '2026-12-11T10:00:00Z'))
+  await expect(page.getByText('Після відновлення каналу')).toBeVisible({ timeout: 10_000 })
+  await expect(page.locator('.message-day__divider')).toHaveCount(2)
+  await expect(page.locator('.message')).toHaveCount(4)
+})
+
+test('switching conversations and accounts removes old subscriptions and isolates history', async ({ page }) => {
+  const server = chatServer()
+  server.messages.push(incoming('Приватна розмова', '2026-12-10T09:00:00Z'))
+  await server.connect(page)
+  await signIn(page, anna)
+  await row(page, first).click()
+  await expect(page.getByText('Приватна розмова')).toBeVisible()
+  await draft(page).fill('Особиста чернетка')
+  await page.goto('/#chat/direct/' + second)
+  await expect(page.getByText('У цьому чаті ще немає повідомлень.')).toBeVisible()
+  await expect.poll(() => server.subscriptions(first)).toBe(0)
+  await expect(draft(page)).toHaveValue('')
+  await expect(page.getByText('Приватна розмова')).toHaveCount(0)
+  await page.goto('/#me')
+  await page.getByRole('button', { name: 'Вийти з акаунта' }).click()
+  await expect(page.getByRole('heading', { name: 'Хто там?' })).toBeVisible()
+  await expect.poll(() => server.subscriptions(second)).toBe(0)
+  await signIn(page, ira)
+  await expect(row(page, second)).toBeVisible()
+  await expect(row(page, first)).toHaveCount(0)
+  await page.goto('/#chat/direct/' + first)
+  await expect(page.getByText('Ця розмова недоступна.')).toBeVisible()
+  await expect(draft(page)).toHaveCount(0)
+  expect(server.subscriptions(first)).toBe(0)
+})
+
+test('empty inbox, new conversations and a short mobile viewport', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 650 })
+  const server = chatServer()
+  await server.connect(page)
+  await page.route('**/rest/v1/conversations?*', (route) => route.fulfill({ json: [] }), { times: 1 })
+  await signIn(page, anna)
+  await expect(page.getByText('У твоєму акаунті ще немає особистих розмов.')).toBeVisible()
+  const long = incoming('Довге повідомлення '.repeat(20), '2026-12-10T07:00:00Z')
+  server.messages.push(long)
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(row(page, first)).toContainText(long.text)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+  await page.getByRole('button', { name: 'Групові' }).click()
+  await expect(row(page, first)).toHaveCount(0)
+  await expect.poll(() => server.subscriptions(first)).toBe(0)
+  await page.getByRole('button', { name: 'Особисті' }).click()
+  await row(page, first).click()
+  await draft(page).focus()
+  await page.setViewportSize({ width: 320, height: 370 })
+  await expect(send(page)).toBeInViewport()
+  await expect(draft(page)).toBeInViewport()
+  await expect(page.getByRole('log')).toBeInViewport()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
+})
+
+test('guest group chat stays local and retains its messages after a reload', async ({ page }) => {
+  const requests: string[] = []
+  page.on('request', (request) => {
+    if (request.url().includes('/rest/v1/')) requests.push(request.url())
+  })
+  await page.goto('/')
+  await page.getByRole('button', { name: 'Спробувати з демопрофілем' }).click()
+  await page.getByRole('link', { name: 'Чати', exact: true }).click()
+  await page.getByRole('button', { name: 'Групові' }).click()
+  await page.getByRole('link', { name: /Спільна кухня/ }).click()
+  await draft(page).fill('Для нашої групи')
+  await send(page).click()
+  await expect(page.getByText('Для нашої групи')).toBeVisible()
+  await page.reload()
+  await expect(page.getByText('Для нашої групи')).toBeVisible()
+  expect(requests).toEqual([])
+})

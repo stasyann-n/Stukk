@@ -8,6 +8,7 @@ import { getProfile, hasRequiredProfileFields, updateProfile } from './data/prof
 import { readDemo, saveDemo } from './data/storage'
 import AuthPage, { AuthLinkPage } from './pages/AuthPage'
 import ChatPage, { ChatsPage } from './pages/ChatPage'
+import DirectChats from './pages/DirectChats'
 import DoorsPage from './pages/DoorsPage'
 import GroupsPage, { GroupPage } from './pages/GroupsPage'
 import HomePage from './pages/HomePage'
@@ -288,6 +289,10 @@ function Workspace({ account, checking, sessionError, onSignedIn }: {
         break
       }
       case 'chat': {
+        if (userId && id === 'direct' && section) {
+          content = <DirectChats key={section} userId={userId} thread={{ id: section, profile }} />
+          break
+        }
         const group = id === 'group' ? state.groups.find((item) => item.id === section && item.members.includes(me)) : undefined
         const person = id === 'person' ? section : id
         const student = person && state.matches.includes(person) && !state.blocked.includes(person) ? studentById(person) : undefined
@@ -297,7 +302,7 @@ function Workspace({ account, checking, sessionError, onSignedIn }: {
             onRead={onRead} onSend={(message) => onSend(key, message)} />
         } else {
           active = 'chat'
-          content = <ChatsPage state={state} />
+          content = <ChatsPage state={state} userId={userId} />
         }
         break
       }
