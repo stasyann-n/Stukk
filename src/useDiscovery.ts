@@ -13,11 +13,13 @@ export function useDiscovery(userId: string | undefined, local: StudentProfile) 
   useEffect(() => {
     if (!userId) return
     let active = true
-    getDiscovery(userId).then((result) => {
+    async function load(id: string) {
+      const result = await getDiscovery(id)
       if (!active) return
       if (result.ok) setSettings(result.data)
       setError(result.ok ? '' : result.error.message)
-    })
+    }
+    void load(userId)
     return () => { active = false }
   }, [userId, attempt])
 
