@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { ComparisonSelection, comparisonLimit } from '../components/ComparisonSelection'
 import { FilterBar, Segments } from '../components/Controls'
 import { Wordmark } from '../components/Navigation'
 import { Avatar, StudentCard, StudentRow } from '../components/Student'
@@ -6,8 +7,6 @@ import { getCompatibility } from '../data/compatibility'
 import { isDiscoverable, students } from '../data/demo'
 import type { DemoState } from '../types/demo'
 import StudentComparisonPage from './StudentComparisonPage'
-
-const comparisonLimit = 2
 
 const cities = [...new Set(students.map((student) => student.targetCity))].sort((a, b) => a.localeCompare(b, 'uk'))
 
@@ -17,8 +16,8 @@ const tabs = [
 
 type Tab = typeof tabs[number]['value']
 
-export default function DoorsPage({ state, accountDemo, requests, tab, comparing, onKnock, onSave, onSkip, onResetSkips, onDismiss }: {
-  accountDemo: boolean
+export default function DoorsPage({ state, accountDemo, requests, tab, comparing, comparisonIds, onSelect, onKnock, onSave, onSkip, onResetSkips, onDismiss }: {
+  accountDemo: boolean; comparisonIds: string[]; onSelect: (ids: string[]) => void
   state: DemoState; requests: boolean; tab: Tab; comparing: boolean;
   onKnock: (id: string) => void; onSave: (id: string) => void; onSkip: (id: string) => void;
   onResetSkips: () => void; onDismiss: (id: string) => void
@@ -27,7 +26,6 @@ export default function DoorsPage({ state, accountDemo, requests, tab, comparing
   const [city, setCity] = useState('')
   const [active, setActive] = useState(true)
   const [requestType, setRequestType] = useState<'incoming' | 'outgoing'>('incoming')
-  const [comparisonIds, setComparisonIds] = useState<string[]>([])
   const eligible = students.filter((student) => !student.hidden && !state.blocked.includes(student.id))
   const results = eligible.map((student) => ({ student, fit: getCompatibility(state.profile, student) }))
   const recommended = results.filter(({ student }) => isDiscoverable(student) &&
@@ -39,20 +37,12 @@ export default function DoorsPage({ state, accountDemo, requests, tab, comparing
   const shown = tab === 'saved' ? results.filter(({ student }) => state.saved.includes(student.id)) :
     results.filter(({ student }) => (!city || student.targetCity === city) && (!active || student.status === 'active') &&
       [student.name, student.major, student.targetCity, student.university].join(' ').toLocaleLowerCase('uk').includes(query.trim().toLocaleLowerCase('uk')))
-  const canSelect = tab === 'saved' && shown.length >= comparisonLimit
-  const comparison = tab === 'saved' ? comparisonIds
-    .map((id) => shown.find(({ student }) => student.id === id))
-    .filter((entry) => entry !== undefined) : []
-  const [first, second] = comparison
+  const candidates = comparisonIds.flatMap((id) => shown.filter(({ student }) => student.id === id))
+  const available = shown.filter(({ student }) => !comparisonIds.includes(student.id))
+  const selection = { candidates, available, onSelect }
+  const full = candidates.length === comparisonLimit
 
-  function selectForComparison(id: string, checked: boolean) {
-    setComparisonIds((current) => {
-      if (!checked) return current.filter((selectedId) => selectedId !== id)
-      return current.length < comparisonLimit && !current.includes(id) ? [...current, id] : current
-    })
-  }
-
-  if (comparing) return <StudentComparisonPage pair={first && second ? [first, second] : undefined} />
+  if (comparing) return <StudentComparisonPage profile={state.profile} selection={selection} accountDemo={accountDemo} />
 
   const searchHref = accountDemo ? '#doors/recommended' : '#doors'
   const requestsHref = accountDemo ? '#doors/requests/demo' : '#doors/requests'
@@ -93,27 +83,17 @@ export default function DoorsPage({ state, accountDemo, requests, tab, comparing
           choices={cities} query={query} city={city} onQuery={setQuery} onCity={setCity}>
           <label className="toggle-field"><input type="checkbox" checked={active} onChange={(event) => setActive(event.target.checked)} />Лише активні</label>
         </FilterBar>}
-        {tab === 'saved' && (canSelect ? <section className="panel" aria-label="Вибір студентів для порівняння">
-          <h2>Порівняння студентів</h2>
-          <p className="muted" role="status">Вибрано {comparison.length}/{comparisonLimit}.{' '}
-            {second ? 'Щоб змінити вибір, зніми одну позначку.' : 'Обери два профілі зі списку.'}</p>
-          <div className="compare-actions">
-            <button type="button" className="chip chip--active" disabled={!second}
-              onClick={() => { window.location.hash = 'doors/saved/compare' }}>Порівняти</button>
-            {first && <button type="button" className="chip" onClick={() => setComparisonIds([])}>Скасувати вибір</button>}
-          </div>
-        </section> : <p className="empty-state">Збережи щонайменше два профілі, щоб порівняти їх.</p>)}
+        {tab === 'saved' && <ComparisonSelection selection={selection} />}
         <div className="card-list">
           {shown.map(({ student, fit }) => {
             const checked = comparisonIds.includes(student.id)
             return <StudentRow key={student.id} student={student} fit={fit}
-              href={`#student/${student.id}/${tab}`} saved={state.saved.includes(student.id)} onSave={() => {
-                if (checked) selectForComparison(student.id, false)
-                onSave(student.id)
-              }} selection={canSelect && <label className="toggle-field">
-                <input type="checkbox" checked={checked} disabled={Boolean(second) && !checked}
+              href={`#student/${student.id}/${tab}`} saved={state.saved.includes(student.id)} onSave={() => onSave(student.id)}
+              selection={tab === 'saved' && <label className="toggle-field">
+                <input type="checkbox" checked={checked} disabled={full && !checked}
                   aria-label={`Для порівняння: ${student.name}`}
-                  onChange={(event) => selectForComparison(student.id, event.target.checked)} />Для порівняння
+                  onChange={() => onSelect(checked ? comparisonIds.filter((id) => id !== student.id) : [...comparisonIds, student.id])} />
+                {checked ? 'У порівнянні' : 'Для порівняння'}
               </label>} />
           })}
         </div>

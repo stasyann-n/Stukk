@@ -112,6 +112,8 @@ function Workspace({ account, checking, sessionError, onSignedIn }: {
 }) {
   const [route, setRoute] = useState(readRoute)
   const [storedState, setState] = useState(() => readDemo(account?.user.id))
+  const [selectedIds, setComparisonIds] = useState<string[]>([])
+  const comparisonIds = selectedIds.filter((id) => storedState.saved.includes(id))
   const userId = account?.user.id
   const discovery = useDiscovery(account?.profile.onboarding_completed ? userId : undefined, storedState.profile)
   const localState = { ...storedState, profile: discovery.profile }
@@ -160,13 +162,18 @@ function Workspace({ account, checking, sessionError, onSignedIn }: {
     go('doors')
   }
 
+  function leaveQuestionnaire() {
+    if (id === 'edit' && section === 'compare' && comparisonIds.length) go('doors/saved/compare')
+    else go(id === 'edit' ? 'me' : 'ready')
+  }
+
   function finishProfile() {
     if (account) {
       void saveAccountProfile(true)
       return
     }
     setState((current) => ({ ...current, step: 0, completed: true, profile: { ...current.profile, name: current.profile.name.trim() } }))
-    go(id === 'edit' ? 'me' : 'ready')
+    leaveQuestionnaire()
   }
 
   async function saveAccountProfile(complete: boolean) {
@@ -194,7 +201,7 @@ function Workspace({ account, checking, sessionError, onSignedIn }: {
     }
     if (complete) {
       setState((current) => ({ ...current, step: 0 }))
-      if (readRoute() === route) go(id === 'edit' ? 'me' : 'ready')
+      if (readRoute() === route) leaveQuestionnaire()
     } else {
       setProfileNotice('Зміни збережено.')
     }
@@ -208,6 +215,7 @@ function Workspace({ account, checking, sessionError, onSignedIn }: {
   }
 
   function onSave(studentId: string) {
+    setComparisonIds((ids) => ids.filter((id) => id !== studentId))
     setState((current) => ({ ...current, saved: toggle(current.saved, studentId) }))
   }
 
@@ -255,6 +263,7 @@ function Workspace({ account, checking, sessionError, onSignedIn }: {
         }
         content = <DoorsPage state={state} accountDemo={Boolean(userId)} tab={id === 'catalog' || id === 'saved' ? id : 'recommended'} requests={id === 'requests'}
           comparing={id === 'saved' && section === 'compare'}
+          comparisonIds={comparisonIds} onSelect={setComparisonIds}
           onKnock={onKnock} onSave={onSave}
           onSkip={(studentId) => setState((current) => ({ ...current, skipped: add(current.skipped, studentId) }))}
           onResetSkips={() => setState((current) => ({ ...current, skipped: [] }))}
@@ -271,6 +280,7 @@ function Workspace({ account, checking, sessionError, onSignedIn }: {
         content = student ? <ProfilePage key={student.id} student={student} state={state} back={back}
           onKnock={() => onKnock(student.id)} onSave={() => onSave(student.id)}
           onBlock={() => {
+            setComparisonIds((ids) => ids.filter((id) => id !== student.id))
             setState((current) => ({ ...current, blocked: add(current.blocked, student.id) }))
             go('doors')
           }}
