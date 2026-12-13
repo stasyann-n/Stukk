@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { createContext, useContext, useEffect, useState } from 'react'
 import { migrateAvatar } from './data/avatar'
 import { getDiscovery, updateDiscovery, type DiscoveryPatch } from './data/knocks'
 import type { Discovery } from './types/knocks'
@@ -45,3 +45,5 @@ export function useDiscovery(userId: string | undefined, local: StudentProfile) 
 }
 
 export type DiscoveryControls = ReturnType<typeof useDiscovery>
+export const DiscoveryContext = createContext<DiscoveryControls | undefined>(undefined)
+export const useDiscoveryControls = () => useContext(DiscoveryContext)

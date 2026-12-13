@@ -437,7 +437,10 @@ button:disabled { cursor: default; }
   block-size: fit-content;
   inline-size: min(calc(100% - 26px), 580px);
   max-block-size: min(88dvh, 820px);
+  overflow-x: hidden;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-bottom: 88px;
   padding: 18px;
   border: 1px solid var(--line);
   border-radius: 24px;

@@ -7,7 +7,7 @@ import { cityById } from '../data/catalogs'
 import { isDiscoverable } from '../data/demo'
 import { listStudents, sendKnock } from '../data/knocks'
 import type { Candidate } from '../types/knocks'
-import type { DiscoveryControls } from '../useDiscovery'
+import { useDiscoveryControls } from '../useDiscovery'
 
 const tabs = [
   { value: 'incoming', label: 'Отримані' },
@@ -115,9 +115,9 @@ function StudentDirectory({ userId, requests }: { userId: string; requests: bool
   </>
 }
 
-export default function AccountDoors({ discovery, userId, requests }: {
-  discovery: DiscoveryControls; userId: string; requests: boolean
-}) {
+export default function AccountDoors({ userId, requests }: { userId: string; requests: boolean }) {
+  const discovery = useDiscoveryControls()
+  if (!discovery) return null
   return <main className="doors">
     <header className="section-header">
       <Wordmark />

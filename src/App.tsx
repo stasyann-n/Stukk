@@ -19,7 +19,7 @@ import type { CurrentUser, ProfilePatch } from './types/api'
 import type { Group, StudentProfile } from './types/demo'
 import type { Profile } from './types/profile'
 import { useAccountSession } from './useAccountSession'
-import { useDiscovery } from './useDiscovery'
+import { DiscoveryContext, useDiscovery } from './useDiscovery'
 
 const readRoute = () => window.location.hash.slice(1)
 const go = (route: string) => { window.location.hash = route }
@@ -111,18 +111,19 @@ function Workspace({ account, checking, sessionError, onSignedIn }: {
   onSignedIn?: (user: CurrentUser) => void
 }) {
   const [route, setRoute] = useState(readRoute)
-  const [localState, setState] = useState(() => readDemo(account?.user.id))
+  const [storedState, setState] = useState(() => readDemo(account?.user.id))
+  const userId = account?.user.id
+  const discovery = useDiscovery(account?.profile.onboarding_completed ? userId : undefined, storedState.profile)
+  const localState = { ...storedState, profile: discovery.profile }
   const [profileDraft, setProfileDraft] = useState<ProfilePatch>({})
   const [profileBusy, setProfileBusy] = useState(false)
   const [profileError, setProfileError] = useState('')
   const [profileNotice, setProfileNotice] = useState('')
   const [colorPromptId, setColorPromptId] = useState<string>()
   const [page, id, section, parent] = route.split('/')
-  const userId = account?.user.id
-  const discovery = useDiscovery(account?.profile.onboarding_completed ? userId : undefined, localState.profile)
   const state = account ? {
     ...localState,
-    profile: accountStudentProfile(discovery.profile, account.profile, profileDraft),
+    profile: accountStudentProfile(localState.profile, account.profile, profileDraft),
     completed: account.profile.onboarding_completed,
   } : localState
   const { profile } = state
@@ -142,10 +143,11 @@ function Workspace({ account, checking, sessionError, onSignedIn }: {
     return () => window.removeEventListener('hashchange', navigate)
   }, [])
 
-  useEffect(() => { saveDemo(localState, userId) }, [localState, userId])
+  useEffect(() => { saveDemo(storedState, userId) }, [storedState, userId])
 
   function changeProfile(patch: Partial<StudentProfile>) {
     if (account) {
+      if (patch.avatar && discovery.ready) void discovery.save({ avatar: patch.avatar })
       setProfileDraft((current) => ({ ...current, ...accountProfilePatch(patch) }))
       setProfileError('')
       setProfileNotice('')
@@ -248,7 +250,7 @@ function Workspace({ account, checking, sessionError, onSignedIn }: {
       case 'doors':
         active = 'doors'
         if (userId && (!id || (id === 'requests' && section !== 'demo'))) {
-          content = <AccountDoors userId={userId} discovery={discovery} requests={id === 'requests'} />
+          content = <AccountDoors userId={userId} requests={id === 'requests'} />
           break
         }
         content = <DoorsPage state={state} accountDemo={Boolean(userId)} tab={id === 'catalog' || id === 'saved' ? id : 'recommended'} requests={id === 'requests'}
@@ -318,7 +320,7 @@ function Workspace({ account, checking, sessionError, onSignedIn }: {
       case 'me':
         active = 'me'
         content = <OwnProfilePage state={state} onChange={changeProfile} onVerify={() => changeProfile({ verified: true })}
-          account={account} discovery={userId && state.completed ? discovery : undefined}
+          account={account}
           onUnblock={(studentId) => setState((current) => ({ ...current, blocked: current.blocked.filter((item) => item !== studentId) }))}
           onReset={() => { setState(freshDemo()); setProfileDraft({}); setColorPromptId(undefined); go('home') }} />
         break
@@ -326,6 +328,7 @@ function Workspace({ account, checking, sessionError, onSignedIn }: {
         content = <HomePage hasProfile={state.completed} hasDraft={Boolean(profile.name || profile.age || state.step)}
           onDemo={account ? undefined : openDemo} account={Boolean(account)} checking={checking} sessionError={sessionError} />
     }
+    if (userId && state.completed) content = <DiscoveryContext value={discovery}>{content}</DiscoveryContext>
   }
 
   return <div className="app">{content}{active && <BottomNav active={active} avatarReminder={!profile.avatar} />}</div>

@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { Modal } from '../components/Controls'
 import AvatarEditor from '../components/AvatarEditor'
-import DiscoveryNotice from '../components/DiscoveryNotice'
 import Icon from '../components/Icon'
+import DiscoveryNotice from '../components/DiscoveryNotice'
+import { useDiscoveryControls } from '../useDiscovery'
 import { BackLink, Wordmark } from '../components/Navigation'
 import { FitDetails, ProfileFacts, ProfileIntro } from '../components/Student'
 import { getCompatibility } from '../data/compatibility'
@@ -10,20 +11,19 @@ import { isDiscoverable, studentById } from '../data/demo'
 import { statuses } from '../data/questions'
 import type { CurrentUser } from '../types/api'
 import type { DemoState, SearchStatus, Student, StudentProfile } from '../types/demo'
-import type { DiscoveryControls } from '../useDiscovery'
 
-export function OwnProfilePage({ state, onChange, onVerify, onUnblock, onReset, account, discovery }: {
-  discovery?: DiscoveryControls
+export function OwnProfilePage({ state, onChange, onVerify, onUnblock, onReset, account }: {
   state: DemoState; onChange: (patch: Partial<StudentProfile>) => void; onVerify: () => void;
   onUnblock: (id: string) => void; onReset: () => void
   account?: { user: CurrentUser; onSignOut: () => void; signingOut: boolean; signOutError: string }
 }) {
   const [reset, setReset] = useState(false)
+  const discovery = useDiscoveryControls()
+  const changeVisibility = discovery?.save ?? onChange
+  const busy = discovery && (discovery.saving || !discovery.ready)
   const [editAvatar, setEditAvatar] = useState(false)
   const [visibility, setVisibility] = useState(false)
   const { profile } = state
-  const changeVisibility = discovery?.save ?? onChange
-  const busy = discovery && (discovery.saving || !discovery.ready)
 
   return <main className="screen detail-page stack">
     <Wordmark />
@@ -65,7 +65,6 @@ export function OwnProfilePage({ state, onChange, onVerify, onUnblock, onReset, 
     <ProfileFacts profile={profile} />
     {editAvatar && <AvatarEditor avatar={profile.avatar} onClose={() => setEditAvatar(false)} onSave={(avatar) => {
       onChange({ avatar })
-      if (discovery?.ready) void discovery.save({ avatar })
       setEditAvatar(false)
     }} />}
     {visibility && <Modal title="Видимість профілю" onClose={() => setVisibility(false)}>
