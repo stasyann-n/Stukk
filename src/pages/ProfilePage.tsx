@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Modal } from '../components/Controls'
 import AvatarEditor from '../components/AvatarEditor'
+import DiscoveryNotice from '../components/DiscoveryNotice'
 import Icon from '../components/Icon'
 import { BackLink, Wordmark } from '../components/Navigation'
 import { FitDetails, ProfileFacts, ProfileIntro } from '../components/Student'
@@ -9,8 +10,10 @@ import { isDiscoverable, studentById } from '../data/demo'
 import { statuses } from '../data/questions'
 import type { CurrentUser } from '../types/api'
 import type { DemoState, SearchStatus, Student, StudentProfile } from '../types/demo'
+import type { DiscoveryControls } from '../useDiscovery'
 
-export function OwnProfilePage({ state, onChange, onVerify, onUnblock, onReset, account }: {
+export function OwnProfilePage({ state, onChange, onVerify, onUnblock, onReset, account, discovery }: {
+  discovery?: DiscoveryControls
   state: DemoState; onChange: (patch: Partial<StudentProfile>) => void; onVerify: () => void;
   onUnblock: (id: string) => void; onReset: () => void
   account?: { user: CurrentUser; onSignOut: () => void; signingOut: boolean; signOutError: string }
@@ -19,6 +22,8 @@ export function OwnProfilePage({ state, onChange, onVerify, onUnblock, onReset, 
   const [editAvatar, setEditAvatar] = useState(false)
   const [visibility, setVisibility] = useState(false)
   const { profile } = state
+  const changeVisibility = discovery?.save ?? onChange
+  const busy = discovery && (discovery.saving || !discovery.ready)
 
   return <main className="screen detail-page stack">
     <Wordmark />
@@ -30,12 +35,13 @@ export function OwnProfilePage({ state, onChange, onVerify, onUnblock, onReset, 
     <a className="button button--primary" href={state.completed ? '#rules/edit' : '#rules'}>{state.completed ? 'Редагувати анкету' : 'Продовжити анкету'}</a>
     <section className="panel stack">
       <h2>Налаштування</h2>
+      {discovery && <DiscoveryNotice discovery={discovery} />}
       <label className="field">Статус пошуку
-        <select aria-label="Статус пошуку" value={profile.status} onChange={(event) => onChange({ status: event.target.value as SearchStatus })}>
+        <select aria-label="Статус пошуку" disabled={busy} value={profile.status} onChange={(event) => changeVisibility({ status: event.target.value as SearchStatus })}>
           {Object.entries(statuses).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
         </select>
       </label>
-      <label className="toggle-field"><input type="checkbox" checked={profile.hidden} onChange={(event) => onChange({ hidden: event.target.checked })} />Приховати мій профіль із пошуку</label>
+      <label className="toggle-field"><input type="checkbox" disabled={busy} checked={profile.hidden} onChange={(event) => changeVisibility({ hidden: event.target.checked })} />Приховати мій профіль із пошуку</label>
       <button type="button" className="chip" onClick={() => setVisibility(true)}>Як мене бачать у пошуку?</button>
       {account ? <div className="stack">
         <h3>Акаунт</h3>
@@ -59,10 +65,12 @@ export function OwnProfilePage({ state, onChange, onVerify, onUnblock, onReset, 
     <ProfileFacts profile={profile} />
     {editAvatar && <AvatarEditor avatar={profile.avatar} onClose={() => setEditAvatar(false)} onSave={(avatar) => {
       onChange({ avatar })
+      if (discovery?.ready) void discovery.save({ avatar })
       setEditAvatar(false)
     }} />}
     {visibility && <Modal title="Видимість профілю" onClose={() => setVisibility(false)}>
       {profile.hidden ? <p>Твій профіль приховано з пошуку.</p> :
+        discovery ? <p>{isDiscoverable(profile) ? 'Студенти бачать твоє ім’я, аватар і місто пошуку.' : 'Пошук призупинено. Тебе не видно серед студентів.'}</p> :
         !isDiscoverable(profile) ? <p>Твій профіль доступний у каталозі. Рекомендації показують активних студентів.</p> :
         <><p className="muted">Твій профіль може з’являтися в рекомендаціях інших студентів.</p><ProfileIntro profile={profile} /></>}
     </Modal>}

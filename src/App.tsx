@@ -9,6 +9,7 @@ import { readDemo, saveDemo } from './data/storage'
 import AuthPage, { AuthLinkPage } from './pages/AuthPage'
 import ChatPage, { ChatsPage } from './pages/ChatPage'
 import DirectChats from './pages/DirectChats'
+import AccountDoors from './pages/AccountDoors'
 import DoorsPage from './pages/DoorsPage'
 import GroupsPage, { GroupPage } from './pages/GroupsPage'
 import HomePage from './pages/HomePage'
@@ -18,6 +19,7 @@ import type { CurrentUser, ProfilePatch } from './types/api'
 import type { Group, StudentProfile } from './types/demo'
 import type { Profile } from './types/profile'
 import { useAccountSession } from './useAccountSession'
+import { useDiscovery } from './useDiscovery'
 
 const readRoute = () => window.location.hash.slice(1)
 const go = (route: string) => { window.location.hash = route }
@@ -116,13 +118,14 @@ function Workspace({ account, checking, sessionError, onSignedIn }: {
   const [profileNotice, setProfileNotice] = useState('')
   const [colorPromptId, setColorPromptId] = useState<string>()
   const [page, id, section, parent] = route.split('/')
+  const userId = account?.user.id
+  const discovery = useDiscovery(account?.profile.onboarding_completed ? userId : undefined, localState.profile)
   const state = account ? {
     ...localState,
-    profile: accountStudentProfile(localState.profile, account.profile, profileDraft),
+    profile: accountStudentProfile(discovery.profile, account.profile, profileDraft),
     completed: account.profile.onboarding_completed,
   } : localState
   const { profile } = state
-  const userId = account?.user.id
   const mounted = useRef(false)
 
   useLayoutEffect(() => {
@@ -244,7 +247,11 @@ function Workspace({ account, checking, sessionError, onSignedIn }: {
         break
       case 'doors':
         active = 'doors'
-        content = <DoorsPage state={state} tab={id === 'catalog' || id === 'saved' ? id : 'recommended'} requests={id === 'requests'}
+        if (userId && (!id || (id === 'requests' && section !== 'demo'))) {
+          content = <AccountDoors userId={userId} discovery={discovery} requests={id === 'requests'} />
+          break
+        }
+        content = <DoorsPage state={state} accountDemo={Boolean(userId)} tab={id === 'catalog' || id === 'saved' ? id : 'recommended'} requests={id === 'requests'}
           comparing={id === 'saved' && section === 'compare'}
           onKnock={onKnock} onSave={onSave}
           onSkip={(studentId) => setState((current) => ({ ...current, skipped: add(current.skipped, studentId) }))}
@@ -254,8 +261,10 @@ function Workspace({ account, checking, sessionError, onSignedIn }: {
       case 'profile':
       case 'student': {
         const student = id && !state.blocked.includes(id) ? studentById(id) : undefined
+        const demoSearch = userId ? '#doors/recommended' : '#doors'
+        const demoRequests = userId ? '#doors/requests/demo' : '#doors/requests'
         const back = section === 'chat' ? `#chat/person/${id}` : section === 'group' ? `#groups/${parent}`
-          : section === 'catalog' || section === 'saved' || section === 'requests' ? `#doors/${section}` : '#doors'
+          : section === 'catalog' || section === 'saved' ? `#doors/${section}` : section === 'requests' ? demoRequests : demoSearch
         active = section === 'group' ? 'groups' : section === 'chat' ? 'chat' : 'doors'
         content = student ? <ProfilePage key={student.id} student={student} state={state} back={back}
           onKnock={() => onKnock(student.id)} onSave={() => onSave(student.id)}
@@ -309,7 +318,7 @@ function Workspace({ account, checking, sessionError, onSignedIn }: {
       case 'me':
         active = 'me'
         content = <OwnProfilePage state={state} onChange={changeProfile} onVerify={() => changeProfile({ verified: true })}
-          account={account}
+          account={account} discovery={userId && state.completed ? discovery : undefined}
           onUnblock={(studentId) => setState((current) => ({ ...current, blocked: current.blocked.filter((item) => item !== studentId) }))}
           onReset={() => { setState(freshDemo()); setProfileDraft({}); setColorPromptId(undefined); go('home') }} />
         break

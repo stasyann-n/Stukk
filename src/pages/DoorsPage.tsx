@@ -17,7 +17,8 @@ const tabs = [
 
 type Tab = typeof tabs[number]['value']
 
-export default function DoorsPage({ state, requests, tab, comparing, onKnock, onSave, onSkip, onResetSkips, onDismiss }: {
+export default function DoorsPage({ state, accountDemo, requests, tab, comparing, onKnock, onSave, onSkip, onResetSkips, onDismiss }: {
+  accountDemo: boolean
   state: DemoState; requests: boolean; tab: Tab; comparing: boolean;
   onKnock: (id: string) => void; onSave: (id: string) => void; onSkip: (id: string) => void;
   onResetSkips: () => void; onDismiss: (id: string) => void
@@ -53,14 +54,17 @@ export default function DoorsPage({ state, requests, tab, comparing, onKnock, on
 
   if (comparing) return <StudentComparisonPage pair={first && second ? [first, second] : undefined} />
 
+  const searchHref = accountDemo ? '#doors/recommended' : '#doors'
+  const requestsHref = accountDemo ? '#doors/requests/demo' : '#doors/requests'
   return <main className="doors">
     <header className="section-header"><Wordmark />
-      <a className={`chip ${requests ? 'chip--active' : ''}`} href={requests ? '#doors' : '#doors/requests'}>
+      <a className={`chip ${requests ? 'chip--active' : ''}`} href={requests ? searchHref : requestsHref}>
         {requests ? 'До пошуку' : `Запити${incoming.length ? ` · ${incoming.length}` : ''}`}
       </a>
     </header>
     <section className="content-pad stack">
-      <h1 className="page-title">{requests ? 'Запити' : 'Двері'}</h1>
+      {accountDemo && <a className="chip" href="#doors">До студентів Stukk</a>}
+      <h1 className="page-title">{requests ? 'Запити' : 'Двері'}{accountDemo && ' · демо'}</h1>
       {requests ? <Segments label="Тип запитів" items={[{ value: 'incoming', label: 'Отримані' }, { value: 'outgoing', label: 'Надіслані' }]} value={requestType} onChange={setRequestType} /> :
         <Segments label="Пошук співмешканців" items={tabs} value={tab} onChange={(value) => { window.location.hash = `doors/${value}` }} />}
     </section>

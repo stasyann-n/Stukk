@@ -56,12 +56,25 @@ async function listen(page: Page, id: string) {
   ), { timeout: 15_000 }).toBe(true)
 }
 
+async function match(a: Page, aId: string, b: Page, bId: string) {
+  const knock = (page: Page, userId: string, otherId: string) => page.evaluate(async ({ userId, otherId }) => {
+    const { sendKnock } = await import('/src/data/knocks.ts')
+    return sendKnock(userId, otherId)
+  }, { userId, otherId })
+  const results = await Promise.all([knock(a, aId, bId), knock(b, bId, aId)])
+  for (const result of results) {
+    if (!result.ok) throw new Error(result.error.message)
+  }
+  expect(results.some((result) => result.ok && result.data)).toBe(true)
+}
+
 test('direct chat across browser sessions against a test Supabase project', async ({ browser }) => {
   const [a, b, outsider] = await Promise.all([browser.newPage(), browser.newPage(), browser.newPage()])
   try {
     const [aId, bId, outsiderId] = await Promise.all([signIn(a, 'A'), signIn(b, 'B'), signIn(outsider, 'C')])
     expect(new Set([aId, bId, outsiderId]).size).toBe(3)
 
+    await match(a, aId, b, bId)
     const [created, reversed] = await Promise.all([
       a.evaluate((id) => window.chatHarness.api.getOrCreateDirectConversation(id), bId),
       b.evaluate((id) => window.chatHarness.api.getOrCreateDirectConversation(id), aId),
@@ -167,6 +180,7 @@ test('DELETE cascades do not disclose message IDs to a third account', async ({ 
   try {
     const [aId, bId, cId] = await Promise.all([signIn(a, 'A'), signIn(b, 'B'), signIn(outsider, 'C')])
     expect(new Set([aId, bId, cId]).size).toBe(3)
+    await match(a, aId, b, bId)
     const chat = await b.evaluate((id) => window.chatHarness.api.getOrCreateDirectConversation(id), aId)
     if (!chat.ok) throw new Error(chat.error.message)
     const conversationId = chat.data.id

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 import { test } from 'node:test'
-import { PGlite } from '@electric-sql/pglite'
+import { chatDatabase } from './fixtures/chat-database.mjs'
 
 const migration = await readFile(
   new URL('../supabase/migrations/20261211000000_create_direct_chats.sql', import.meta.url),
@@ -16,22 +16,9 @@ const [a, b, outsider, unknown, anonymousAccount] = [1, 2, 3, 4, 5].map(
 )
 const denied = { code: '42501' }
 
-test('direct chat migration enforces membership, sender identity, and unique pairs', async (t) => {
-  const db = new PGlite()
+async function setupChat(t) {
+  const db = await chatDatabase()
   t.after(() => db.close())
-  await db.exec(`
-    create role anon;
-    create role authenticated;
-    create role service_role bypassrls;
-    create schema auth;
-    create table auth.users (id uuid primary key, is_anonymous boolean not null default false);
-    create function auth.uid() returns uuid language sql stable
-      as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
-    grant usage on schema auth to authenticated;
-    alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
-    alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
-    create publication supabase_realtime;
-  `)
   await db.query('insert into auth.users (id) values ($1), ($2), ($3)', [a, b, outsider])
   await db.query('insert into auth.users (id, is_anonymous) values ($1, true)', [anonymousAccount])
   await db.exec(migration)
@@ -48,6 +35,11 @@ test('direct chat migration enforces membership, sender identity, and unique pai
     return rows[0]
   }
 
+  return { db, asUser, getOrCreate }
+}
+
+test('direct chat migration enforces membership, sender identity, and unique pairs', async (t) => {
+  const { db, asUser, getOrCreate } = await setupChat(t)
   await asUser(a)
   const chat = await getOrCreate(b)
   assert.equal((await getOrCreate(b)).id, chat.id)
@@ -156,4 +148,85 @@ test('direct chat migration enforces membership, sender identity, and unique pai
   await asUser(b)
   assert.deepEqual((await notifications()).rows, [])
 
+})
+
+test('only visible accounts can exchange knocks and only a mutual knock opens a new chat', async (t) => {
+  const { db, asUser, getOrCreate } = await setupChat(t)
+  await asUser(a)
+  const legacy = await getOrCreate(outsider)
+  await db.exec('reset role')
+  for (const file of ['20261203000000_create_profiles', '20261213000000_mutual_knocks']) {
+    await db.exec(await readFile(new URL(`../supabase/migrations/${file}.sql`, import.meta.url), 'utf8'))
+  }
+  const directory = async () => (await db.query('select * from public.stukk_list_students()')).rows
+  const peers = async () => (await db.query('select * from public.stukk_chat_peers()')).rows
+  const settings = (id, hidden = false, status = 'active', avatar = null) =>
+    db.query('select * from public.stukk_update_discovery($1,$2,$3,$4)', [id, hidden, status, avatar])
+  const knock = async (from, to, dismiss = false) => (await db.query(
+    'select public.stukk_knock($1,$2,$3) as room', [from, to, dismiss],
+  )).rows[0].room
+  const avatar = { version: 2, hair: 'bun' }
+  await asUser(a)
+  assert.equal((await getOrCreate(outsider)).id, legacy.id)
+  assert.deepEqual(await peers(), [])
+  await assert.rejects(settings(a), denied)
+  await db.exec(`reset role; update public.profiles set display_name = 'Студент', university_id = '41',
+    study_city_id = 'UA80000000000093317', target_city_id = 'UA80000000000093317', onboarding_completed = true`)
+  await asUser(anonymousAccount)
+  await assert.rejects(settings(anonymousAccount), denied)
+  await asUser(a)
+  await assert.rejects(settings(b), denied)
+  await assert.rejects(settings(a, false, 'active', { ...avatar, email: 'private' }), { code: '22023' })
+  await settings(a, false, 'active', avatar)
+  await assert.rejects(knock(a, a), { code: '22023' })
+  await assert.rejects(knock(a, b), denied)
+  await assert.rejects(getOrCreate(b), denied)
+  await assert.rejects(db.query('select public.stukk_create_matched_chat($1)', [b]), denied)
+  for (const table of ['student_knocks', 'stukk_active_students']) {
+    await assert.rejects(db.query('select * from public.' + table), denied)
+  }
+  await asUser(b)
+  assert.deepEqual(await directory(), [])
+  await settings(b)
+  assert.deepEqual(await directory(), [{ user_id: a, display_name: 'Студент', avatar,
+    target_city_id: 'UA80000000000093317', knock_state: 'available', conversation_id: null }])
+  assert.deepEqual((await db.query('select id from public.profiles')).rows, [{ id: b }])
+  assert.deepEqual((await db.query('select user_id from public.student_discovery')).rows, [{ user_id: b }])
+  await assert.rejects(knock(a, b), denied)
+  assert.equal(await knock(b, a), null)
+  assert.equal(await knock(b, a), null)
+  assert.equal((await directory())[0].knock_state, 'outgoing')
+  await assert.rejects(getOrCreate(a), denied)
+  await asUser(a)
+  assert.equal((await directory())[0].knock_state, 'incoming')
+  await settings(a, false, 'paused')
+  await assert.rejects(knock(a, b), denied)
+  await settings(a)
+  assert.equal((await directory())[0].knock_state, 'available')
+  assert.equal(await knock(a, b), null)
+  await asUser(b)
+  const room = await knock(b, a)
+  assert.ok(room)
+  assert.equal(await knock(b, a), room)
+  assert.equal((await getOrCreate(a)).id, room)
+  assert.equal((await directory())[0].conversation_id, room)
+  await asUser(a)
+  assert.equal(await knock(a, b), room)
+  await settings(a, true)
+  await asUser(b)
+  assert.deepEqual(await directory(), [])
+  assert.deepEqual(await peers(), [{ user_id: a, conversation_id: room, display_name: 'Студент', avatar }])
+  await db.query("insert into public.messages(conversation_id,text) values ($1,'Привіт')", [room])
+  await asUser(outsider)
+  assert.equal((await peers()).some((row) => row.conversation_id === room), false)
+  await settings(outsider)
+  await knock(outsider, b)
+  await asUser(b)
+  await knock(b, outsider, true)
+  assert.deepEqual(await directory(), [])
+  await assert.rejects(knock(b, outsider), denied)
+  await db.exec('reset role; set role anon')
+  await assert.rejects(directory(), denied)
+  await assert.rejects(peers(), denied)
+  await assert.rejects(knock(a, b), denied)
 })

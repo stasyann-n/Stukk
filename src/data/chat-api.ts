@@ -7,7 +7,7 @@ import { getSupabaseClient } from './supabase'
 const uuidPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i
 const historyPageSize = 500
 
-function requireUuid(id: string) {
+export function requireUuid(id: string) {
   if (!uuidPattern.test(id)) throw new ApiRequestError('validation', 'Потрібен дійсний UUID користувача або розмови.')
 }
 

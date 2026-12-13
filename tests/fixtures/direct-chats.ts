@@ -17,6 +17,7 @@ const conversations = [
 
 // Exercise the production Supabase client, including its Phoenix v2 join and leave frames.
 export function chatServer() {
+  const rooms = [...conversations]
   const messages: MessageRow[] = []
   const channels = new Map<WebSocketRoute, Set<string>>()
   function publish(row: MessageRow) {
@@ -68,7 +69,10 @@ export function chatServer() {
           created_at: time, updated_at: time,
         } })
       }
-      const chats = conversations.filter((chat) => [chat.participant_a, chat.participant_b].includes(user.id))
+      if (pathname === '/rest/v1/student_discovery' || pathname === '/rest/v1/rpc/stukk_chat_peers') {
+        return route.fulfill({ json: [] })
+      }
+      const chats = rooms.filter((chat) => [chat.participant_a, chat.participant_b].includes(user.id))
       if (pathname === '/rest/v1/conversations') return route.fulfill({ json: chats })
       if (pathname !== '/rest/v1/messages') throw new Error('Unexpected request: ' + pathname)
       if (request.method() === 'POST') {
@@ -98,7 +102,7 @@ export function chatServer() {
       if (topics.delete(topic)) socket.send(JSON.stringify([null, null, topic, 'phx_error', {}]))
     }
   }
-  return { connect, messages, publish, subscriptions, interrupt }
+  return { connect, messages, publish, subscriptions, interrupt, rooms }
 }
 
 export async function signIn(page: Page, account: typeof anna) {
