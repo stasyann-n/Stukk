@@ -244,6 +244,7 @@ function Workspace({ account, checking, sessionError, onSignedIn }: {
       case 'doors':
         active = 'doors'
         content = <DoorsPage state={state} tab={id === 'catalog' || id === 'saved' ? id : 'recommended'} requests={id === 'requests'}
+          comparing={id === 'saved' && section === 'compare'}
           onKnock={onKnock} onSave={onSave}
           onSkip={(studentId) => setState((current) => ({ ...current, skipped: add(current.skipped, studentId) }))}
           onResetSkips={() => setState((current) => ({ ...current, skipped: [] }))}
