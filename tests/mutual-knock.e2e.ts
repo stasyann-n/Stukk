@@ -24,6 +24,7 @@ test('a mutual knock shows the two profiles and keeps the next card and chat aft
   await expect(modal).toContainText(score + ' сумісності · попередньо')
   await expect(modal.getByRole('listitem')).toHaveText(['Однаковий режим дня', 'Без куріння', 'Готування'])
   await expect(page.locator('html')).toHaveCSS('overflow-y', 'hidden')
+  expect(await modal.evaluate((node) => getComputedStyle(node, '::backdrop').backdropFilter)).toContain('blur(')
   await expect(button(page, 'Написати')).toBeFocused()
   await page.keyboard.press('Tab')
   await expect(button(page, 'Продовжити пошук')).toBeFocused()

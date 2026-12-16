@@ -19,8 +19,8 @@ html:has(.mutual[open]) { overflow: hidden; }
 .mutual[open] { display: flex; }
 .mutual::backdrop {
   background: #0e0b14cb;
-  backdrop-filter: blur(6px);
   -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
 }
 .mutual__panel {
   position: relative;
@@ -70,7 +70,14 @@ html:has(.mutual[open]) { overflow: hidden; }
   margin: 14px auto 20px;
 }
 .mutual__person { display: flex; flex-direction: column; align-items: center; gap: 10px; }
-.mutual__person strong { font-size: 16px; font-weight: 800; line-height: 1.25; max-inline-size: 100%; }
+.mutual__person strong {
+  font-size: 16px;
+  font-weight: 800;
+  line-height: 1.25;
+  max-inline-size: 100%;
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
 .mutual__person .avatar, .mutual__person .direct-avatar {
   position: relative;
   inline-size: var(--portrait);
