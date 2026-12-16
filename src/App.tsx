@@ -266,6 +266,7 @@ function Workspace({ account, checking, sessionError, onSignedIn }: {
           comparisonIds={comparisonIds} onSelect={setComparisonIds}
           onKnock={onKnock} onSave={onSave}
           onSkip={(studentId) => setState((current) => ({ ...current, skipped: add(current.skipped, studentId) }))}
+          onUndoSkip={(studentId) => setState((current) => ({ ...current, skipped: current.skipped.filter((item) => item !== studentId) }))}
           onResetSkips={() => setState((current) => ({ ...current, skipped: [] }))}
           onDismiss={(studentId) => setState((current) => ({ ...current, dismissed: add(current.dismissed, studentId) }))} />
         break

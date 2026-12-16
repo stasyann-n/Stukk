@@ -89,7 +89,12 @@ test('opt in, knock, accept in a second account, then see the same chat and avat
     await expect(page.getByRole('heading', { name: 'Ірина' })).toBeVisible()
     await expect(page.locator('article .avatar-art')).toBeVisible()
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320)
-    await page.getByRole('button', { name: 'Постукати' }).click()
+    const card = (await page.locator('.swipe-face').boundingBox())!
+    const y = card.y + card.height / 2
+    await page.mouse.move(110, y)
+    await page.mouse.down()
+    await page.mouse.move(246, y, { steps: 6 })
+    await page.mouse.up()
     await expect(page.getByText('Очікує відповіді')).toBeVisible()
     await page.reload()
     await expect(page.getByText('Очікує відповіді')).toBeVisible()

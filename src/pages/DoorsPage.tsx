@@ -3,6 +3,8 @@ import { ComparisonSelection, comparisonLimit } from '../components/ComparisonSe
 import { FilterBar, Segments } from '../components/Controls'
 import { Wordmark } from '../components/Navigation'
 import { Avatar, StudentCard, StudentRow } from '../components/Student'
+import SwipeDeck, { SwipeEmpty, SwipeHints } from '../components/SwipeDeck'
+import { useSwipeQueue } from '../components/useSwipeQueue'
 import { getCompatibility } from '../data/compatibility'
 import { isDiscoverable, students } from '../data/demo'
 import type { DemoState } from '../types/demo'
@@ -16,11 +18,11 @@ const tabs = [
 
 type Tab = typeof tabs[number]['value']
 
-export default function DoorsPage({ state, accountDemo, requests, tab, comparing, comparisonIds, onSelect, onKnock, onSave, onSkip, onResetSkips, onDismiss }: {
+export default function DoorsPage({ state, accountDemo, requests, tab, comparing, comparisonIds, onSelect, onKnock, onSave, onSkip, onUndoSkip, onResetSkips, onDismiss }: {
   accountDemo: boolean; comparisonIds: string[]; onSelect: (ids: string[]) => void
   state: DemoState; requests: boolean; tab: Tab; comparing: boolean;
   onKnock: (id: string) => void; onSave: (id: string) => void; onSkip: (id: string) => void;
-  onResetSkips: () => void; onDismiss: (id: string) => void
+  onUndoSkip: (id: string) => void; onResetSkips: () => void; onDismiss: (id: string) => void
 }) {
   const [query, setQuery] = useState('')
   const [city, setCity] = useState('')
@@ -29,9 +31,10 @@ export default function DoorsPage({ state, accountDemo, requests, tab, comparing
   const eligible = students.filter((student) => !student.hidden && !state.blocked.includes(student.id))
   const results = eligible.map((student) => ({ student, fit: getCompatibility(state.profile, student) }))
   const recommended = results.filter(({ student }) => isDiscoverable(student) &&
-    !state.skipped.includes(student.id) && !state.matches.includes(student.id) && !state.outgoing.includes(student.id))
+    !state.matches.includes(student.id) && !state.outgoing.includes(student.id))
     .sort((a, b) => Number(a.fit.blocking) - Number(b.fit.blocking) || (b.fit.score ?? -1) - (a.fit.score ?? -1))
-  const selected = recommended[0]
+  const queue = useSwipeQueue(recommended, ({ student }) => student.id, state.skipped, onUndoSkip)
+  const { current: selected, next } = queue
   const incoming = eligible.filter((student) => student.knockedFirst && !state.matches.includes(student.id) && !state.dismissed.includes(student.id))
   const outgoing = eligible.filter((student) => state.outgoing.includes(student.id))
   const shown = tab === 'saved' ? results.filter(({ student }) => state.saved.includes(student.id)) :
@@ -48,13 +51,16 @@ export default function DoorsPage({ state, accountDemo, requests, tab, comparing
   const requestsHref = accountDemo ? '#doors/requests/demo' : '#doors/requests'
   return <main className="doors">
     <header className="section-header"><Wordmark />
+      {accountDemo && <a className="chip demo-return" href="#doors" aria-label="До студентів Stukk">До студентів</a>}
       <a className={`chip ${requests ? 'chip--active' : ''}`} href={requests ? searchHref : requestsHref}>
         {requests ? 'До пошуку' : `Запити${incoming.length ? ` · ${incoming.length}` : ''}`}
       </a>
     </header>
     <section className="content-pad stack">
-      {accountDemo && <a className="chip" href="#doors">До студентів Stukk</a>}
-      <h1 className="page-title">{requests ? 'Запити' : 'Двері'}{accountDemo && ' · демо'}</h1>
+      <div className="panel-heading">
+        <h1 className="page-title">{requests ? 'Запити' : 'Двері'}{accountDemo && ' · демо'}</h1>
+        {!requests && tab === 'recommended' && selected && <SwipeHints />}
+      </div>
       {requests ? <Segments label="Тип запитів" items={[{ value: 'incoming', label: 'Отримані' }, { value: 'outgoing', label: 'Надіслані' }]} value={requestType} onChange={setRequestType} /> :
         <Segments label="Пошук співмешканців" items={tabs} value={tab} onChange={(value) => { window.location.hash = `doors/${value}` }} />}
     </section>
@@ -71,13 +77,17 @@ export default function DoorsPage({ state, accountDemo, requests, tab, comparing
         </article>
       })}
       {!(requestType === 'incoming' ? incoming : outgoing).length && <p className="empty-state">Тут поки немає запитів.</p>}
-    </section> : tab === 'recommended' ? selected ? <StudentCard key={selected.student.id} student={selected.student} fit={selected.fit}
-      saved={state.saved.includes(selected.student.id)}
-      onKnock={() => onKnock(selected.student.id)} onSave={() => onSave(selected.student.id)} onSkip={() => onSkip(selected.student.id)} />
-      : <section className="content-pad stack"><p className="empty-state">Ти переглянув/-ла всі доступні рекомендації.</p>
-        {state.skipped.length > 0 && <button type="button" className="button button--secondary" onClick={onResetSkips}>Переглянути пропущених знову</button>}
-        <a className="button button--primary" href="#doors/catalog">Відкрити каталог студентів</a>
-      </section>
+    </section> : tab === 'recommended' ? selected ? <SwipeDeck cardId={selected.student.id}
+      name={`${selected.student.name}, ${selected.student.age}`} href={`#student/${selected.student.id}/doors`}
+      restored={queue.restored} onUndo={queue.undo}
+      next={next && <StudentCard {...next} />}
+      bookmark={{ saved: state.saved.includes(selected.student.id), onSave: () => onSave(selected.student.id) }}
+      onKnock={() => onKnock(selected.student.id)} onSkip={() => onSkip(selected.student.id)}>
+      <StudentCard {...selected} />
+    </SwipeDeck>
+      : <SwipeEmpty onUndo={queue.undo} onReset={() => { queue.reset(); onResetSkips() }}>
+        <a className="button button--plain" href="#doors/catalog">Відкрити каталог студентів</a>
+      </SwipeEmpty>
       : <section className="content-pad stack">
         {tab === 'catalog' && <FilterBar queryLabel="Пошук студентів" cityLabel="Місто" placeholder="Ім’я, місто, спеціальність"
           choices={cities} query={query} city={city} onQuery={setQuery} onCity={setCity}>
