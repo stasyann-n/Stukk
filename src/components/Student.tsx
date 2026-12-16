@@ -80,24 +80,31 @@ export function StudentRow({ student, fit, href, saved, onSave, selection }: {
   </article>
 }
 
-export function StudentCard({ student, fit }: { student: Student; fit: ReturnType<typeof getCompatibility> }) {
-  const cleaning = ['Прибирає щодня', 'Прибирає 2+ рази/тиж.', 'Прибирає щотижня', 'Прибирає за потреби']
-  const visitors = ['Майже без гостей', 'Гості раз на міс.', 'Гості кілька разів', 'Гості щотижня', 'Часті гості']
-  const badges = [
-    student.answers.wake === 5 ? 'Гнучкий підйом' : `Підйом ${rhythm[0].options[student.answers.wake ?? 0]}`,
-    student.answers.smoking === 0 ? 'Без куріння' : 'Курить',
-    cleaning[student.answers.clean ?? 3],
-    student.answers.pets === 0 ? 'Має тварину' : visitors[student.answers.guests ?? 0],
-  ]
+const cleaning = ['Лад щодня', 'Лад 2+ рази/тиж.', 'Лад щотижня', 'Лад за потреби']
+const visitors = ['Гості рідко', 'Гості раз/міс.', 'Гості 2+ р./міс.', 'Гості щотижня', 'Часті гості']
+const smoking = ['Без куріння', 'Курить надворі', 'Курить']
 
+export function StudentCard({ student, fit }: { student: Student; fit: ReturnType<typeof getCompatibility> }) {
+  const answers = student.answers
+  const wake = answers.wake === 5 ? 'Гнучкий підйом' : rhythm[0].options[answers.wake ?? -1]
+  const guests = answers.pets === 0 ? 'Має тварину' : visitors[answers.guests ?? -1]
   return <>
-    <AvatarPreview profile={student} variant="card" />
+    <div className="candidate__art"><AvatarPreview profile={student} variant="card" /></div>
     <div className="candidate__body">
       <div className="candidate__score"><Score fit={fit} /></div>
-      <h2>{student.name}, {student.age}</h2>
-      <p className="candidate__study">{study(student)} · {student.city}</p>
-      <ul className="candidate__tags">{badges.map((badge) => <li className="tag" key={badge}>{badge}</li>)}</ul>
+      <div className="candidate__identity">
+        <h2>{student.name}, <span>{student.age}</span></h2>
+        <span className="candidate__city"><Icon name="location" />{student.city}</span>
+      </div>
+      <p className="candidate__study">{study(student)}</p>
+      <ul className="candidate__tags">
+        {wake && <li aria-label={`Підйом: ${wake}`}><Icon name="sunrise" />{wake}</li>}
+        {answers.smoking !== undefined && <li><Icon name={answers.smoking === 0 ? 'noSmoke' : 'smoke'} />{smoking[answers.smoking]}</li>}
+        {answers.clean !== undefined && <li><Icon name="spark" />{cleaning[answers.clean]}</li>}
+        {guests && <li><Icon name="group" />{guests}</li>}
+      </ul>
       <p className="candidate__note">{student.bio}</p>
+      <span className="candidate__details">Детальніше <Icon name="back" /></span>
     </div>
   </>
 }

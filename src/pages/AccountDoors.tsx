@@ -3,9 +3,11 @@ import { AvatarArt } from '../components/AvatarPreview'
 import { Segments } from '../components/Controls'
 import DirectAvatar from '../components/DirectAvatar'
 import DiscoveryNotice from '../components/DiscoveryNotice'
+import Icon from '../components/Icon'
 import { CandidateDoor } from '../components/Illustrations'
 import { Wordmark } from '../components/Navigation'
-import SwipeDeck, { SwipeHints } from '../components/SwipeDeck'
+import SwipeDeck, { SwipeEmpty, SwipeHints } from '../components/SwipeDeck'
+import { useSwipeQueue } from '../components/useSwipeQueue'
 import { migrateAvatar } from '../data/avatar'
 import { cityById } from '../data/catalogs'
 import { isDiscoverable } from '../data/demo'
@@ -20,19 +22,22 @@ const tabs = [
 ] as const
 
 const views = [{ value: 'cards', label: 'Картки' }, { value: 'list', label: 'Список' }] as const
+type View = typeof views[number]['value']
 
 function AccountCard({ person }: { person: Candidate }) {
   const avatar = migrateAvatar(person.avatar)
   const city = cityById.get(person.target_city_id)?.name
   return <>
-    {avatar ? <div className={`candidate__portrait tone-${avatar.tone}`}><AvatarArt avatar={avatar} /></div> :
-      <CandidateDoor tone="lavender" />}
-    <div className="candidate__body">
+    <div className="candidate__art">
+      {avatar ? <div className={`candidate__portrait tone-${avatar.tone}`}><AvatarArt avatar={avatar} /></div> :
+        <CandidateDoor tone="lavender" />}
+    </div>
+    <div className="candidate__body candidate__body--account">
       <div className="candidate__score"><span className="fit-label">
         {person.knock_state === 'incoming' ? 'Вхідний стук' : 'Активно шукає'}
       </span></div>
       <h2>{person.display_name}</h2>
-      {city && <p className="candidate__study">Шукає житло · {city}</p>}
+      {city && <p className="candidate__city"><Icon name="location" />Шукає житло · {city}</p>}
     </div>
   </>
 }
@@ -41,19 +46,32 @@ function canKnock(person: Candidate) {
   return person.knock_state === 'available' || person.knock_state === 'incoming'
 }
 
-function AccountDeck({ students, sending, onKnock }: {
+function AccountDeck({ students, sending, onKnock, view, onView, onClearError }: {
   students: Candidate[]; sending: boolean; onKnock: (id: string) => Promise<boolean>
+  view: View; onView: (view: View) => void; onClearError: () => void
 }) {
-  // Skipping is temporary. Dismissing a request on the server permanently prevents future knocks.
+  // Keep local skips across view changes. Only an explicit rejection in the list calls dismiss.
   const [skipped, setSkipped] = useState<string[]>([])
-  const [person, next] = students.filter((item) => canKnock(item) && !skipped.includes(item.user_id))
-  if (!person) return students.some(canKnock) ?
-    <button className="button button--secondary" type="button" onClick={() => setSkipped([])}>Переглянути пропущених знову</button> : null
-  return <SwipeDeck key={person.user_id} name={person.display_name} incoming={person.knock_state === 'incoming'} sending={sending}
-    next={next && <AccountCard person={next} />}
-    onSkip={() => setSkipped((ids) => [...ids, person.user_id])} onKnock={() => onKnock(person.user_id)}>
-    <AccountCard person={person} />
-  </SwipeDeck>
+  const queue = useSwipeQueue(students.filter(canKnock), (item) => item.user_id, skipped, (id) => {
+    onClearError()
+    setSkipped((ids) => ids.filter((item) => item !== id))
+  })
+  const { current: person, next } = queue
+  const cards = view === 'cards'
+  return <>
+    <div className="panel-heading swipe-views">
+      <Segments label="Вигляд пошуку" items={views} value={view} onChange={onView} />
+      {cards && person && <SwipeHints />}
+    </div>
+    {cards && person && <SwipeDeck cardId={person.user_id} name={person.display_name}
+      incoming={person.knock_state === 'incoming'} sending={sending} restored={queue.restored} onUndo={queue.undo}
+      next={next && <AccountCard person={next} />}
+      onSkip={() => { onClearError(); setSkipped((ids) => [...ids, person.user_id]) }}
+      onKnock={() => onKnock(person.user_id)}>
+      <AccountCard person={person} />
+    </SwipeDeck>}
+    {cards && !person && <SwipeEmpty onUndo={queue.undo} onReset={() => { queue.reset(); setSkipped([]) }} />}
+  </>
 }
 
 function KnockActions({ person, disabled, onAction }: {
@@ -72,7 +90,7 @@ function KnockActions({ person, disabled, onAction }: {
 
 function StudentDirectory({ userId, requests }: { userId: string; requests: boolean }) {
   const [tab, setTab] = useState<typeof tabs[number]['value']>('incoming')
-  const [view, setView] = useState<typeof views[number]['value']>('cards')
+  const [view, setView] = useState<View>('cards')
   const [students, setStudents] = useState<Candidate[]>()
   const [error, setError] = useState('')
   const [actionError, setActionError] = useState('')
@@ -116,7 +134,7 @@ function StudentDirectory({ userId, requests }: { userId: string; requests: bool
     pending.current = null
     setBusy(false)
     if (!result.ok) {
-      setActionError(result.error.message)
+      setActionError(dismiss ? result.error.message : `Не вдалося підтвердити стук. ${result.error.message} Можна постукати ще раз.`)
       return false
     }
     if (result.data) {
@@ -143,14 +161,13 @@ function StudentDirectory({ userId, requests }: { userId: string; requests: bool
       <button type="button" className="chip" disabled={busy} onClick={refresh}>Оновити</button>
     </div>
     {requests && <Segments label="Тип запитів" items={tabs} value={tab} onChange={setTab} />}
-    {!requests && Boolean(students?.length) &&
-      <Segments label="Вигляд пошуку" items={views} value={view} onChange={setView} />}
     {(error || actionError) && <p role="alert" className="conflict">{actionError || error}</p>}
-    {!error && !shown && <p role="status">Шукаємо студентів…</p>}
+    {!error && !shown && <p role="status" className="swipe-loading">Шукаємо студентів…</p>}
     {!error && shown?.length === 0 && <p className="empty-state">
       {requests ? 'Тут поки нічого немає.' : 'Інших студентів в активному пошуку поки немає. Заглянь сюди пізніше.'}
     </p>}
-    {cards && students && <AccountDeck students={students} sending={busy} onKnock={(id) => respond(id, false)} />}
+    {!requests && students && students.length > 0 && <AccountDeck students={students} sending={busy}
+      view={view} onView={setView} onKnock={(id) => respond(id, false)} onClearError={() => setActionError('')} />}
     {Boolean(rows?.length) && <div className="card-list">
       {rows?.map((person) => <article className="panel" key={person.user_id}>
         <div className="name-link">
@@ -174,10 +191,7 @@ export default function AccountDoors({ userId, requests }: { userId: string; req
       <a className="chip" href="#doors/recommended">Демоанкети</a>
     </header>
     <section className="content-pad stack">
-      <div className="panel-heading">
-        <h1 className="page-title">{requests ? 'Запити' : 'Двері'}</h1>
-        {!requests && <SwipeHints />}
-      </div>
+      <h1 className="page-title">{requests ? 'Запити' : 'Двері'}</h1>
       {isDiscoverable(discovery.profile) ? <StudentDirectory key={String(requests)} userId={userId} requests={requests} /> :
         <section className="panel stack">
           <h2>Знайомся зі студентами Stukk</h2>
