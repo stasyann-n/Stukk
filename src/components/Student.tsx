@@ -100,8 +100,12 @@ export function StudentCard({ student, fit }: { student: Student; fit: ReturnTyp
       <ul className="candidate__tags">
         {wake && <li aria-label={`Підйом: ${wake}`}><Icon name="sunrise" />{wake}</li>}
         {answers.smoking !== undefined && <li><Icon name={answers.smoking === 0 ? 'noSmoke' : 'smoke'} />{smoking[answers.smoking]}</li>}
-        {answers.clean !== undefined && <li><Icon name="spark" />{cleaning[answers.clean]}</li>}
-        {guests && <li><Icon name="group" />{guests}</li>}
+        {answers.clean !== undefined && <li aria-label={`Прибирання — ${household[0].options[answers.clean]}`}>
+          <Icon name="spark" />{cleaning[answers.clean]}
+        </li>}
+        {guests && <li aria-label={answers.pets === 0 ? guests : `Гості — ${living[0].options[answers.guests ?? -1]}`}>
+          <Icon name="group" />{guests}
+        </li>}
       </ul>
       <p className="candidate__note">{student.bio}</p>
       <span className="candidate__details">Детальніше <Icon name="back" /></span>

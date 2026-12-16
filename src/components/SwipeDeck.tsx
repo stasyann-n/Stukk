@@ -67,7 +67,7 @@ export default function SwipeDeck(props: DeckProps) {
       <div className="swipe-stack" key={cardId} data-restored={restored}>
         {next && <div className="candidate swipe-next" inert aria-hidden="true">{next}</div>}
         <article className="candidate swipe-front" ref={frontRef} aria-label={name}>
-          {href ? <a {...gestures} className="swipe-face" href={href} aria-label={`Детальніше про ${name}`}
+          {href ? <a {...gestures} className="swipe-face" href={href} aria-label={`Детальніше — ${name}`}
             onClick={(event) => { if (busy || (suppressClick.current && event.detail !== 0)) event.preventDefault() }}>
             {children}
           </a> : <div {...gestures} className="swipe-face">{children}</div>}

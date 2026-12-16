@@ -63,6 +63,9 @@ test('drag previews the actual next student, skips once and leaves bookmarks and
 test('keyboard shortcuts are scoped to the deck, ignore repeats and undo only the latest skip', async ({ page }) => {
   await demo(page)
   await expect(undo(page)).toBeDisabled()
+  await expect(face(page)).toHaveAccessibleName('Детальніше — Соломія, 19')
+  await expect(page.getByRole('listitem', { name: 'Прибирання — Кілька разів на тиждень' })).toBeVisible()
+  await expect(page.getByRole('listitem', { name: 'Гості — Кілька разів на місяць' })).toBeVisible()
   const hint = page.locator('.swipe-hints')
   await expect(hint).toHaveText('Ліворуч — пропустити. Праворуч — постукати')
   await hint.click()
