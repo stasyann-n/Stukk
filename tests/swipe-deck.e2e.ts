@@ -1,9 +1,10 @@
 import { expect, test, type Page } from '@playwright/test'
-import { anna, chatServer, ira, ostap, signIn } from './fixtures/direct-chats'
+import { anna, chatServer, ira, ostap, second, signIn } from './fixtures/direct-chats'
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true })
 const deck = (page: Page) => page.locator('.swipe-deck')
 const face = (page: Page) => page.locator('.swipe-face')
+const match = (page: Page) => page.getByRole('dialog', { name: 'Взаємний стук!' })
 const undo = (page: Page) => button(page, 'Повернути пропущеного')
 const skipped = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('stuk:demo:v2')!).skipped)
 
@@ -91,6 +92,10 @@ test('keyboard shortcuts are scoped to the deck, ignore repeats and undo only th
   await expect(face(page)).toContainText('Соломія')
   await expect(undo(page)).toBeDisabled()
   await face(page).press('ArrowRight')
+  await expect(match(page)).toHaveAttribute('data-opening', 'false')
+  await expect(page).toHaveURL(/#doors$/)
+  await expect(button(page, 'Написати')).toBeFocused()
+  await page.keyboard.press('Enter')
   await expect(page).toHaveURL(/#chat\/person\/solomiia$/)
 })
 
@@ -112,6 +117,8 @@ test('small, vertical, reversed and cancelled drags never open a profile or trig
   }
   expect(await skipped(page)).toEqual([])
   await button(page, 'Постукати').click()
+  await expect(match(page)).toHaveAttribute('data-opening', 'false')
+  await button(page, 'Написати').click()
   await expect(page).toHaveURL(/#chat\/person\/solomiia$/)
 })
 
@@ -184,6 +191,10 @@ test.describe('touch gestures', () => {
     await touch('touchMove', 255, 373)
     await expect(page.locator('.swipe-stamp--knock')).toHaveCSS('opacity', '1')
     await touch('touchEnd')
+    await expect(match(page)).toHaveAttribute('data-opening', 'true')
+    await button(page, 'Пропустити анімацію').tap()
+    await expect(match(page)).toHaveAttribute('data-opening', 'false')
+    await button(page, 'Написати').tap()
     await expect(page).toHaveURL(/#chat\/person\/solomiia$/)
   })
 })
@@ -227,7 +238,8 @@ async function directory(page: Page) {
     { user_id: anna.id, hidden: false, status: 'active', avatar: null, shared: true },
   ] }))
   await page.route('**/rpc/stukk_list_students', (route) => route.fulfill({ json: candidates.map((person) => ({
-    ...person, target_city_id: 'UA80000000000093317', avatar: null, conversation_id: null,
+    ...person, target_city_id: 'UA80000000000093317', avatar: null,
+    conversation_id: person.knock_state === 'matched' ? second : null,
   })) }))
   await signIn(page, anna)
   await page.getByRole('link', { name: 'Двері', exact: true }).click()
@@ -258,6 +270,7 @@ test('account skips stay local, a failed knock restores the card and retry sends
   await drag(page, 140)
   await page.mouse.up()
   await expect(page.getByRole('alert')).toContainText('У вас немає доступу')
+  await expect(match(page)).toHaveCount(0)
   await expect(face(page)).toContainText('Остап')
   await expect(page.locator('.swipe-front')).toHaveCSS('opacity', '1')
   await button(page, 'Постукати').dblclick()
@@ -267,6 +280,7 @@ test('account skips stay local, a failed knock restores the card and retry sends
   await page.keyboard.press('Enter')
   release()
   await expect(page.getByText('Очікує відповіді')).toBeVisible()
+  await expect(match(page)).toHaveCount(0)
   const knock = { expected_user_id: anna.id, other_user_id: ostap.id, dismiss: false }
   expect(attempts).toEqual([knock, knock])
   await button(page, 'Переглянути пропущених знову').click()
@@ -309,4 +323,61 @@ test('undo respects refreshed account data and excludes a knock sent from the li
   await expect(page.locator('.swipe-next')).toHaveCount(0)
   await expect(page.getByText('Очікує відповіді')).toBeVisible()
   expect(attempts).toEqual([{ expected_user_id: anna.id, other_user_id: ostap.id, dismiss: false }])
+})
+
+test('a confirmed account knock advances the deck once and restores keyboard control', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const candidates = await directory(page)
+  let calls = 0
+  await page.route('**/rpc/stukk_knock', (route) => {
+    calls++
+    if (calls === 1) return route.fulfill({ json: 'invalid-room-id' })
+    candidates[0].knock_state = 'matched'
+    return route.fulfill({ json: second })
+  })
+  await button(page, 'Постукати у відповідь').click()
+  await expect(page.getByRole('alert')).toContainText('Не вдалося підтвердити стук')
+  await expect(face(page)).toContainText('Ірина')
+  await expect(match(page)).toHaveCount(0)
+  await button(page, 'Постукати у відповідь').dblclick()
+  await expect(match(page)).toContainText('Ірина')
+  await button(page, 'Продовжити пошук').click()
+  await expect(face(page)).toContainText('Остап')
+  await expect(button(page, 'Постукати')).toBeFocused()
+  await expect(page.getByRole('link', { name: 'До чату' })).toHaveAttribute('href', '#chat/direct/' + second)
+  await page.reload()
+  await expect(face(page)).toContainText('Остап')
+  await expect(match(page)).toHaveCount(0)
+  expect(calls).toBe(2)
+})
+
+test('accepting a request preserves the account view, local skips and a single chat', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const candidates = await directory(page)
+  const attempts: unknown[] = []
+  await page.route('**/rpc/stukk_knock', (route) => {
+    attempts.push(route.request().postDataJSON())
+    candidates[0].knock_state = 'matched'
+    return route.fulfill({ json: second })
+  })
+  await button(page, 'Пропустити').click()
+  await expect(face(page)).toContainText('Остап')
+  await button(page, 'Пропустити').click()
+  await button(page, 'Список').click()
+  await page.getByRole('link', { name: /Запити/ }).click()
+  await expect(page).toHaveURL(/#doors\/requests$/)
+  await button(page, 'Постукати у відповідь').dblclick()
+  await expect(match(page)).toContainText('Ірина')
+  await button(page, 'Продовжити пошук').click()
+  await expect(button(page, 'Список')).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.getByRole('link', { name: 'До чату' })).toBeVisible()
+  await button(page, 'Картки').click()
+  await expect(page.getByRole('heading', { name: 'Усі доступні анкети переглянуто' })).toBeVisible()
+  await undo(page).click()
+  await expect(face(page)).toContainText('Остап')
+  await expect(undo(page)).toBeDisabled()
+  await page.getByRole('link', { name: 'До чату' }).click()
+  await expect(page).toHaveURL('/#chat/direct/' + second)
+  await expect(match(page)).toHaveCount(0)
+  expect(attempts).toEqual([{ expected_user_id: anna.id, other_user_id: ira.id, dismiss: false }])
 })

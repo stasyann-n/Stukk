@@ -18,15 +18,17 @@ const tabs = [
 
 type Tab = typeof tabs[number]['value']
 
-export default function DoorsPage({ state, accountDemo, requests, tab, comparing, comparisonIds, onSelect, onKnock, onSave, onSkip, onUndoSkip, onResetSkips, onDismiss }: {
+export const initialDoorFilters = { query: '', city: '', active: true }
+type DoorFilters = typeof initialDoorFilters
+
+export default function DoorsPage({ state, accountDemo, requests, tab, filters, onFilter, comparing, comparisonIds, onSelect, onKnock, onSave, onSkip, onUndoSkip, onResetSkips, onDismiss }: {
+  filters: DoorFilters; onFilter: (filters: DoorFilters) => void
   accountDemo: boolean; comparisonIds: string[]; onSelect: (ids: string[]) => void
   state: DemoState; requests: boolean; tab: Tab; comparing: boolean;
   onKnock: (id: string) => void; onSave: (id: string) => void; onSkip: (id: string) => void;
   onUndoSkip: (id: string) => void; onResetSkips: () => void; onDismiss: (id: string) => void
 }) {
-  const [query, setQuery] = useState('')
-  const [city, setCity] = useState('')
-  const [active, setActive] = useState(true)
+  const { query, city, active } = filters
   const [requestType, setRequestType] = useState<'incoming' | 'outgoing'>('incoming')
   const eligible = students.filter((student) => !student.hidden && !state.blocked.includes(student.id))
   const results = eligible.map((student) => ({ student, fit: getCompatibility(state.profile, student) }))
@@ -90,8 +92,9 @@ export default function DoorsPage({ state, accountDemo, requests, tab, comparing
       </SwipeEmpty>
       : <section className="content-pad stack">
         {tab === 'catalog' && <FilterBar queryLabel="Пошук студентів" cityLabel="Місто" placeholder="Ім’я, місто, спеціальність"
-          choices={cities} query={query} city={city} onQuery={setQuery} onCity={setCity}>
-          <label className="toggle-field"><input type="checkbox" checked={active} onChange={(event) => setActive(event.target.checked)} />Лише активні</label>
+          choices={cities} query={query} city={city}
+          onQuery={(query) => onFilter({ ...filters, query })} onCity={(city) => onFilter({ ...filters, city })}>
+          <label className="toggle-field"><input type="checkbox" checked={active} onChange={(event) => onFilter({ ...filters, active: event.target.checked })} />Лише активні</label>
         </FilterBar>}
         {tab === 'saved' && <ComparisonSelection selection={selection} />}
         <div className="card-list">
