@@ -157,16 +157,13 @@ html:has(.mutual[open]) { overflow: hidden; }
   z-index: 2;
   inset: 0;
   display: grid;
-  place-content: center;
-  justify-items: center;
-  gap: 46px;
+  place-items: center;
   border: none;
   padding: 0;
   background: transparent;
 }
 .mutual__intro:focus-visible { outline: none; }
-.mutual__intro:focus-visible .mutual__skip { outline: 2px solid var(--lavender); outline-offset: 4px; }
-.mutual__skip { font-size: 14px; font-weight: 700; color: #dfd6ef; border-radius: 12px; }
+.mutual__intro:focus-visible .knock-door { outline: 3px solid var(--lavender); }
 .knock-door {
   position: relative;
   display: block;

@@ -76,9 +76,9 @@ export default function MutualKnockDialog({ profile, match, onWrite, onContinue 
 
   return <dialog ref={dialog} className="mutual" data-opening={opening} aria-labelledby={title} aria-describedby={description}
     onCancel={(event) => { event.preventDefault(); onContinue() }}>
-    {opening && <button type="button" ref={intro} className="mutual__intro" onClick={() => setOpening(false)}>
+    {opening && <button type="button" ref={intro} className="mutual__intro" aria-label="Пропустити анімацію"
+      onClick={() => setOpening(false)}>
       <KnockDoor />
-      <span className="mutual__skip">Пропустити анімацію</span>
     </button>}
     <div className="mutual__panel">
       <div className="mutual__brand" aria-hidden="true"><DoorMark />стук</div>
