@@ -3,6 +3,7 @@ import type { MemberColors } from '../data/groupColors'
 import type { GroupRules } from '../data/groupRules'
 
 export type Tone = 'lime' | 'lavender' | 'coral'
+export type AvatarMode = 'avatar' | 'photo'
 export type SearchStatus = 'active' | 'found' | 'paused'
 export type Question = 'wake' | 'sleep' | 'study' | 'clean' | 'dishes' | 'cook' | 'chores' |
   'guests' | 'overnight' | 'smoking' | 'acceptSmoking' | 'pets' | 'social'
@@ -19,6 +20,9 @@ export interface StudentProfile {
   studyCityId?: string
   tone: Tone
   avatar?: CustomAvatar
+  avatarMode?: AvatarMode
+  avatarPhotoUrl?: string
+  avatarPhotoPath?: string
   answers: Partial<Record<Question, number>>
   targetCity: string
   targetCityId?: string

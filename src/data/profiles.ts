@@ -39,6 +39,9 @@ export function updateProfile(patch: ProfilePatch, { expectedUser }: { expectedU
     if (patch.study_city_id !== undefined) values.study_city_id = patch.study_city_id
     if (patch.target_city_id !== undefined) values.target_city_id = patch.target_city_id
     if (patch.onboarding_completed !== undefined) values.onboarding_completed = patch.onboarding_completed
+    if (patch.avatar_config !== undefined) values.avatar_config = patch.avatar_config
+    if (patch.avatar_mode !== undefined) values.avatar_mode = patch.avatar_mode
+    if (patch.avatar_photo_path !== undefined) values.avatar_photo_path = patch.avatar_photo_path
     if (Object.keys(values).length === 0) throw new ApiRequestError('validation', 'Виберіть, які дані профілю оновити.')
 
     const { data, error, status } = await getSupabaseClient().from('profiles')

@@ -7,6 +7,10 @@ const migration = await readFile(
   new URL('../supabase/migrations/20261203000000_create_profiles.sql', import.meta.url),
   'utf8',
 )
+const avatarMigration = await readFile(
+  new URL('../supabase/migrations/20261211000000_avatar_and_storage.sql', import.meta.url),
+  'utf8',
+)
 const a = '00000000-0000-4000-8000-000000000001'
 const b = '00000000-0000-4000-8000-000000000002'
 const city = 'UA01020050010045207'
@@ -136,4 +140,84 @@ test('profile migration and client permissions in PostgreSQL', async (t) => {
     await db.query('delete from auth.users where id = $1', [b])
     assert.deepEqual((await db.query('select id from public.profiles')).rows, [{ id: a }])
   })
+})
+
+test('avatar & storage migration enforces owner-only storage RLS and profile constraints', async (t) => {
+  const db = new PGlite()
+  t.after(() => db.close())
+  await db.exec(`
+    create role anon;
+    create role authenticated;
+    create role service_role bypassrls;
+    create role auth_admin;
+    create schema auth;
+    create table auth.users (id uuid primary key);
+    create function auth.uid() returns uuid language sql stable
+      as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
+    grant usage on schema auth to authenticated, auth_admin;
+    grant insert, delete on auth.users to auth_admin;
+
+    create schema storage;
+    create table storage.buckets (
+      id text primary key,
+      name text not null,
+      public boolean not null default false,
+      file_size_limit bigint,
+      allowed_mime_types text[]
+    );
+    create table storage.objects (
+      id uuid primary key default gen_random_uuid(),
+      bucket_id text not null references storage.buckets(id),
+      name text not null
+    );
+    alter table storage.objects enable row level security;
+    create function storage.foldername(object_name text) returns text[] language sql immutable
+      as $$ select string_to_array(object_name, '/') $$;
+    grant usage on schema storage to authenticated;
+    grant select, insert, update, delete on table storage.objects to authenticated;
+
+    alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
+    alter default privileges in schema public grant execute on functions to anon, authenticated, service_role;
+  `)
+  await db.query('insert into auth.users (id) values ($1), ($2)', [a, b])
+  await db.exec(migration)
+  await db.exec(avatarMigration)
+
+  async function asUser(id) {
+    await db.exec('reset role; set role authenticated')
+    await db.query("select set_config('request.jwt.claim.sub', $1, false)", [id])
+  }
+
+  // Existing rows keep safe defaults
+  await asUser(a)
+  const initial = (await db.query('select avatar_mode, avatar_config, avatar_photo_path from public.profiles')).rows[0]
+  assert.deepEqual(initial, { avatar_mode: 'avatar', avatar_config: null, avatar_photo_path: null })
+
+  // Cannot enable photo mode without a photo path
+  await assert.rejects(db.query("update public.profiles set avatar_mode = 'photo'"), invalid)
+  // Cannot link another user's photo path
+  await assert.rejects(db.query("update public.profiles set avatar_photo_path = $1", [`${b}/photo.webp`]), invalid)
+  // Valid avatar config + photo path works
+  const pathA = `${a}/photo1.webp`
+  await db.query(
+    "update public.profiles set avatar_config = $1::jsonb, avatar_mode = 'photo', avatar_photo_path = $2",
+    [JSON.stringify({ version: 3, hair: 'afro' }), pathA],
+  )
+
+  // Storage RLS: A can insert/read/delete inside A's folder, not B's
+  await db.query("insert into storage.objects (bucket_id, name) values ('avatars', $1)", [pathA])
+  await assert.rejects(
+    db.query("insert into storage.objects (bucket_id, name) values ('avatars', $1)", [`${b}/hijack.webp`]),
+    denied,
+  )
+
+  await asUser(b)
+  assert.deepEqual((await db.query('select name from storage.objects')).rows, [])
+  assert.deepEqual(
+    (await db.query('delete from storage.objects where name = $1 returning name', [pathA])).rows,
+    [],
+  )
+
+  await db.exec('reset role; set role anon')
+  await assert.rejects(db.query('select * from storage.objects'), denied)
 })

@@ -54,7 +54,7 @@ const universitiesByCity: Record<string, string> = {
 const avatars = ['coral', 'lavender', 'lime'] as const
 const sampleAvatars: Partial<Record<string, CustomAvatar>> = {
   solomiia: { ...defaultAvatar, tone: 'coral', face: 'oval', hair: 'bob', hairColor: 'ginger', accessory: 'earring' },
-  bohdan: { ...defaultAvatar, expression: 'calm', hair: 'crop', glasses: 'round', clothing: 'hoodie' },
+  bohdan: { ...defaultAvatar, mouth: 'calm', hair: 'crop', glasses: 'round', clothing: 'hoodie' },
 }
 const hobbies = [['Книги', 'Готування'], ['Відеоігри', 'Настільні ігри'], ['Творчість', 'Кіно'], ['Спорт', 'Подорожі'], ['Музика', 'Книги']]
 
