@@ -11,6 +11,8 @@ import { getProfile, hasRequiredProfileFields, updateProfile } from './data/prof
 import { readDemo, saveDemo } from './data/storage'
 import AuthPage, { AuthLinkPage } from './pages/AuthPage'
 import ChatPage, { ChatsPage } from './pages/ChatPage'
+import DirectChats from './pages/DirectChats'
+import AccountDoors from './pages/AccountDoors'
 import DoorsPage from './pages/DoorsPage'
 import GroupsPage, { GroupPage } from './pages/GroupsPage'
 import HomePage from './pages/HomePage'
@@ -20,6 +22,7 @@ import type { CurrentUser, ProfilePatch } from './types/api'
 import type { Group, StudentProfile } from './types/demo'
 import type { Profile } from './types/profile'
 import { useAccountSession } from './useAccountSession'
+import { DiscoveryContext, useDiscovery } from './useDiscovery'
 
 const readRoute = () => window.location.hash.slice(1)
 const go = (route: string) => { window.location.hash = route }
@@ -152,7 +155,12 @@ function Workspace({ account, checking, sessionError, onSignedIn }: {
   onSignedIn?: (user: CurrentUser) => void
 }) {
   const [route, setRoute] = useState(readRoute)
-  const [localState, setState] = useState(() => readDemo(account?.user.id))
+  const [storedState, setState] = useState(() => readDemo(account?.user.id))
+  const [selectedIds, setComparisonIds] = useState<string[]>([])
+  const comparisonIds = selectedIds.filter((id) => storedState.saved.includes(id))
+  const userId = account?.user.id
+  const discovery = useDiscovery(account?.profile.onboarding_completed ? userId : undefined, storedState.profile)
+  const localState = { ...storedState, profile: discovery.profile }
   const [profileDraft, setProfileDraft] = useState<ProfilePatch>({})
   const [profileBusy, setProfileBusy] = useState(false)
   const [profileError, setProfileError] = useState('')
@@ -168,7 +176,6 @@ function Workspace({ account, checking, sessionError, onSignedIn }: {
     completed: account.profile.onboarding_completed,
   } : localState
   const { profile } = state
-  const userId = account?.user.id
   const mounted = useRef(false)
 
   useLayoutEffect(() => {
@@ -185,7 +192,7 @@ function Workspace({ account, checking, sessionError, onSignedIn }: {
     return () => window.removeEventListener('hashchange', navigate)
   }, [])
 
-  useEffect(() => { saveDemo(localState, userId) }, [localState, userId])
+  useEffect(() => { saveDemo(storedState, userId) }, [storedState, userId])
 
   useEffect(() => {
     const photoPath = account?.profile.avatar_photo_path
@@ -250,6 +257,7 @@ function Workspace({ account, checking, sessionError, onSignedIn }: {
 
   function changeProfile(patch: Partial<StudentProfile>) {
     if (account) {
+      if (patch.avatar && discovery.ready) void discovery.save({ avatar: patch.avatar })
       setProfileDraft((current) => ({ ...current, ...accountProfilePatch(patch) }))
       setProfileError('')
       setProfileNotice('')
@@ -262,13 +270,18 @@ function Workspace({ account, checking, sessionError, onSignedIn }: {
     go('doors')
   }
 
+  function leaveQuestionnaire() {
+    if (id === 'edit' && section === 'compare' && comparisonIds.length) go('doors/saved/compare')
+    else go(id === 'edit' ? 'me' : 'ready')
+  }
+
   function finishProfile() {
     if (account) {
       void saveAccountProfile(true)
       return
     }
     setState((current) => ({ ...current, step: 0, completed: true, profile: { ...current.profile, name: current.profile.name.trim() } }))
-    go(id === 'edit' ? 'me' : 'ready')
+    leaveQuestionnaire()
   }
 
   async function saveAccountProfile(complete: boolean) {
@@ -296,7 +309,7 @@ function Workspace({ account, checking, sessionError, onSignedIn }: {
     }
     if (complete) {
       setState((current) => ({ ...current, step: 0 }))
-      if (readRoute() === route) go(id === 'edit' ? 'me' : 'ready')
+      if (readRoute() === route) leaveQuestionnaire()
     } else {
       setProfileNotice('Зміни збережено.')
     }
@@ -310,6 +323,7 @@ function Workspace({ account, checking, sessionError, onSignedIn }: {
   }
 
   function onSave(studentId: string) {
+    setComparisonIds((ids) => ids.filter((id) => id !== studentId))
     setState((current) => ({ ...current, saved: toggle(current.saved, studentId) }))
   }
 
@@ -354,21 +368,31 @@ function Workspace({ account, checking, sessionError, onSignedIn }: {
         break
       case 'doors':
         active = 'doors'
-        content = <DoorsPage state={state} tab={id === 'catalog' || id === 'saved' ? id : 'recommended'} requests={id === 'requests'}
+        if (userId && (!id || (id === 'requests' && section !== 'demo'))) {
+          content = <AccountDoors userId={userId} requests={id === 'requests'} />
+          break
+        }
+        content = <DoorsPage state={state} accountDemo={Boolean(userId)} tab={id === 'catalog' || id === 'saved' ? id : 'recommended'} requests={id === 'requests'}
+          comparing={id === 'saved' && section === 'compare'}
+          comparisonIds={comparisonIds} onSelect={setComparisonIds}
           onKnock={onKnock} onSave={onSave}
           onSkip={(studentId) => setState((current) => ({ ...current, skipped: add(current.skipped, studentId) }))}
+          onUndoSkip={(studentId) => setState((current) => ({ ...current, skipped: current.skipped.filter((item) => item !== studentId) }))}
           onResetSkips={() => setState((current) => ({ ...current, skipped: [] }))}
           onDismiss={(studentId) => setState((current) => ({ ...current, dismissed: add(current.dismissed, studentId) }))} />
         break
       case 'profile':
       case 'student': {
         const student = id && !state.blocked.includes(id) ? studentById(id) : undefined
+        const demoSearch = userId ? '#doors/recommended' : '#doors'
+        const demoRequests = userId ? '#doors/requests/demo' : '#doors/requests'
         const back = section === 'chat' ? `#chat/person/${id}` : section === 'group' ? `#groups/${parent}`
-          : section === 'catalog' || section === 'saved' || section === 'requests' ? `#doors/${section}` : '#doors'
+          : section === 'catalog' || section === 'saved' ? `#doors/${section}` : section === 'requests' ? demoRequests : demoSearch
         active = section === 'group' ? 'groups' : section === 'chat' ? 'chat' : 'doors'
         content = student ? <ProfilePage key={student.id} student={student} state={state} back={back}
           onKnock={() => onKnock(student.id)} onSave={() => onSave(student.id)}
           onBlock={() => {
+            setComparisonIds((ids) => ids.filter((id) => id !== student.id))
             setState((current) => ({ ...current, blocked: add(current.blocked, student.id) }))
             go('doors')
           }}
@@ -398,6 +422,10 @@ function Workspace({ account, checking, sessionError, onSignedIn }: {
         break
       }
       case 'chat': {
+        if (userId && id === 'direct' && section) {
+          content = <DirectChats key={section} userId={userId} thread={{ id: section, profile }} />
+          break
+        }
         const group = id === 'group' ? state.groups.find((item) => item.id === section && item.members.includes(me)) : undefined
         const person = id === 'person' ? section : id
         const student = person && state.matches.includes(person) && !state.blocked.includes(person) ? studentById(person) : undefined
@@ -407,7 +435,7 @@ function Workspace({ account, checking, sessionError, onSignedIn }: {
             onRead={onRead} onSend={(message) => onSend(key, message)} />
         } else {
           active = 'chat'
-          content = <ChatsPage state={state} />
+          content = <ChatsPage state={state} userId={userId} />
         }
         break
       }
@@ -423,6 +451,7 @@ function Workspace({ account, checking, sessionError, onSignedIn }: {
           step={state.step} serverProfile={account?.profile}
           onDemo={account ? undefined : openDemo} account={Boolean(account)} checking={checking} sessionError={sessionError} />
     }
+    if (userId && state.completed) content = <DiscoveryContext value={discovery}>{content}</DiscoveryContext>
   }
 
   const hasAppearance = Boolean(profile.avatar || (profile.avatarMode === 'photo' && profile.avatarPhotoUrl))

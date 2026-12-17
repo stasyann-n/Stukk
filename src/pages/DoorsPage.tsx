@@ -1,10 +1,14 @@
 import { useState } from 'react'
+import { ComparisonSelection, comparisonLimit } from '../components/ComparisonSelection'
 import { FilterBar, Segments } from '../components/Controls'
 import { Wordmark } from '../components/Navigation'
 import { Avatar, StudentCard, StudentRow } from '../components/Student'
+import SwipeDeck, { SwipeEmpty, SwipeHints } from '../components/SwipeDeck'
+import { useSwipeQueue } from '../components/useSwipeQueue'
 import { getCompatibility } from '../data/compatibility'
 import { isDiscoverable, students } from '../data/demo'
 import type { DemoState } from '../types/demo'
+import StudentComparisonPage from './StudentComparisonPage'
 
 const cities = [...new Set(students.map((student) => student.targetCity))].sort((a, b) => a.localeCompare(b, 'uk'))
 
@@ -14,10 +18,11 @@ const tabs = [
 
 type Tab = typeof tabs[number]['value']
 
-export default function DoorsPage({ state, requests, tab, onKnock, onSave, onSkip, onResetSkips, onDismiss }: {
-  state: DemoState; requests: boolean; tab: Tab;
+export default function DoorsPage({ state, accountDemo, requests, tab, comparing, comparisonIds, onSelect, onKnock, onSave, onSkip, onUndoSkip, onResetSkips, onDismiss }: {
+  accountDemo: boolean; comparisonIds: string[]; onSelect: (ids: string[]) => void
+  state: DemoState; requests: boolean; tab: Tab; comparing: boolean;
   onKnock: (id: string) => void; onSave: (id: string) => void; onSkip: (id: string) => void;
-  onResetSkips: () => void; onDismiss: (id: string) => void
+  onUndoSkip: (id: string) => void; onResetSkips: () => void; onDismiss: (id: string) => void
 }) {
   const [query, setQuery] = useState('')
   const [city, setCity] = useState('')
@@ -26,23 +31,36 @@ export default function DoorsPage({ state, requests, tab, onKnock, onSave, onSki
   const eligible = students.filter((student) => !student.hidden && !state.blocked.includes(student.id))
   const results = eligible.map((student) => ({ student, fit: getCompatibility(state.profile, student) }))
   const recommended = results.filter(({ student }) => isDiscoverable(student) &&
-    !state.skipped.includes(student.id) && !state.matches.includes(student.id) && !state.outgoing.includes(student.id))
+    !state.matches.includes(student.id) && !state.outgoing.includes(student.id))
     .sort((a, b) => Number(a.fit.blocking) - Number(b.fit.blocking) || (b.fit.score ?? -1) - (a.fit.score ?? -1))
-  const selected = recommended[0]
+  const queue = useSwipeQueue(recommended, ({ student }) => student.id, state.skipped, onUndoSkip)
+  const { current: selected, next } = queue
   const incoming = eligible.filter((student) => student.knockedFirst && !state.matches.includes(student.id) && !state.dismissed.includes(student.id))
   const outgoing = eligible.filter((student) => state.outgoing.includes(student.id))
   const shown = tab === 'saved' ? results.filter(({ student }) => state.saved.includes(student.id)) :
     results.filter(({ student }) => (!city || student.targetCity === city) && (!active || student.status === 'active') &&
       [student.name, student.major, student.targetCity, student.university].join(' ').toLocaleLowerCase('uk').includes(query.trim().toLocaleLowerCase('uk')))
+  const candidates = comparisonIds.flatMap((id) => shown.filter(({ student }) => student.id === id))
+  const available = shown.filter(({ student }) => !comparisonIds.includes(student.id))
+  const selection = { candidates, available, onSelect }
+  const full = candidates.length === comparisonLimit
 
+  if (comparing) return <StudentComparisonPage profile={state.profile} selection={selection} accountDemo={accountDemo} />
+
+  const searchHref = accountDemo ? '#doors/recommended' : '#doors'
+  const requestsHref = accountDemo ? '#doors/requests/demo' : '#doors/requests'
   return <main className="doors">
     <header className="section-header"><Wordmark />
-      <a className={`chip ${requests ? 'chip--active' : ''}`} href={requests ? '#doors' : '#doors/requests'}>
+      {accountDemo && <a className="chip demo-return" href="#doors" aria-label="До студентів Stukk">До студентів</a>}
+      <a className={`chip ${requests ? 'chip--active' : ''}`} href={requests ? searchHref : requestsHref}>
         {requests ? 'До пошуку' : `Запити${incoming.length ? ` · ${incoming.length}` : ''}`}
       </a>
     </header>
     <section className="content-pad stack">
-      <h1 className="page-title">{requests ? 'Запити' : 'Двері'}</h1>
+      <div className="panel-heading">
+        <h1 className="page-title">{requests ? 'Запити' : 'Двері'}{accountDemo && ' · демо'}</h1>
+        {!requests && tab === 'recommended' && selected && <SwipeHints />}
+      </div>
       {requests ? <Segments label="Тип запитів" items={[{ value: 'incoming', label: 'Отримані' }, { value: 'outgoing', label: 'Надіслані' }]} value={requestType} onChange={setRequestType} /> :
         <Segments label="Пошук співмешканців" items={tabs} value={tab} onChange={(value) => { window.location.hash = `doors/${value}` }} />}
     </section>
@@ -59,23 +77,37 @@ export default function DoorsPage({ state, requests, tab, onKnock, onSave, onSki
         </article>
       })}
       {!(requestType === 'incoming' ? incoming : outgoing).length && <p className="empty-state">Тут поки немає запитів.</p>}
-    </section> : tab === 'recommended' ? selected ? <StudentCard key={selected.student.id} student={selected.student} fit={selected.fit}
-      saved={state.saved.includes(selected.student.id)}
-      onKnock={() => onKnock(selected.student.id)} onSave={() => onSave(selected.student.id)} onSkip={() => onSkip(selected.student.id)} />
-      : <section className="content-pad stack"><p className="empty-state">Ти переглянув/-ла всі доступні рекомендації.</p>
-        {state.skipped.length > 0 && <button type="button" className="button button--secondary" onClick={onResetSkips}>Переглянути пропущених знову</button>}
-        <a className="button button--primary" href="#doors/catalog">Відкрити каталог студентів</a>
-      </section>
+    </section> : tab === 'recommended' ? selected ? <SwipeDeck cardId={selected.student.id}
+      name={`${selected.student.name}, ${selected.student.age}`} href={`#student/${selected.student.id}/doors`}
+      restored={queue.restored} onUndo={queue.undo}
+      next={next && <StudentCard {...next} />}
+      bookmark={{ saved: state.saved.includes(selected.student.id), onSave: () => onSave(selected.student.id) }}
+      onKnock={() => onKnock(selected.student.id)} onSkip={() => onSkip(selected.student.id)}>
+      <StudentCard {...selected} />
+    </SwipeDeck>
+      : <SwipeEmpty onUndo={queue.undo} onReset={() => { queue.reset(); onResetSkips() }}>
+        <a className="button button--plain" href="#doors/catalog">Відкрити каталог студентів</a>
+      </SwipeEmpty>
       : <section className="content-pad stack">
         {tab === 'catalog' && <FilterBar queryLabel="Пошук студентів" cityLabel="Місто" placeholder="Ім’я, місто, спеціальність"
           choices={cities} query={query} city={city} onQuery={setQuery} onCity={setCity}>
           <label className="toggle-field"><input type="checkbox" checked={active} onChange={(event) => setActive(event.target.checked)} />Лише активні</label>
         </FilterBar>}
+        {tab === 'saved' && <ComparisonSelection selection={selection} />}
         <div className="card-list">
-          {shown.map(({ student, fit }) => <StudentRow key={student.id} student={student} fit={fit}
-            href={`#student/${student.id}/${tab}`} saved={state.saved.includes(student.id)} onSave={() => onSave(student.id)} />)}
+          {shown.map(({ student, fit }) => {
+            const checked = comparisonIds.includes(student.id)
+            return <StudentRow key={student.id} student={student} fit={fit}
+              href={`#student/${student.id}/${tab}`} saved={state.saved.includes(student.id)} onSave={() => onSave(student.id)}
+              selection={tab === 'saved' && <label className="toggle-field">
+                <input type="checkbox" checked={checked} disabled={full && !checked}
+                  aria-label={`Для порівняння: ${student.name}`}
+                  onChange={() => onSelect(checked ? comparisonIds.filter((id) => id !== student.id) : [...comparisonIds, student.id])} />
+                {checked ? 'У порівнянні' : 'Для порівняння'}
+              </label>} />
+          })}
         </div>
-        {!shown.length && <p className="empty-state">{tab === 'saved' ? 'Збережені профілі з’являться тут.' : 'Студентів за цими фільтрами не знайдено.'}</p>}
+        {tab === 'catalog' && !shown.length && <p className="empty-state">Студентів за цими фільтрами не знайдено.</p>}
       </section>}
   </main>
 }

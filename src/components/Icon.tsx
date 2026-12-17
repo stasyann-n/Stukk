@@ -1,6 +1,12 @@
 const paths = {
   back: <path d="m15 4-8 8 8 8" />,
   close: <path d="m6 6 12 12M18 6 6 18" />,
+  undo: <path d="M9 4 4 9l5 5M4 9h10a6 6 0 0 1 0 12h-3" />,
+  location: <><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z" /><circle cx="12" cy="10" r="2.6" /></>,
+  sunrise: <path d="M2 18h20M5 21h14M6 15a6 6 0 0 1 12 0M12 3v2M3.5 7l1.6 1.6M20.5 7l-1.6 1.6M2 14h1M21 14h1" />,
+  spark: <path d="m10 5 2 6 6 2-6 2-2 6-2-6-6-2 6-2Z M19 2v6m-3-3h6" />,
+  noSmoke: <path d="m3 3 18 18M9 13H2v4h11m4-4h5v4M18 9c0-3-4-2-4-5m8 5c0-4-3-4-3-7" />,
+  smoke: <path d="M2 13h20v4H2zM18 13v4m0-8c0-3-4-2-4-5m8 5c0-4-3-4-3-7" />,
   door: <path d="M5 21V10a7 7 0 0 1 14 0v11Z" />,
   group: <><circle cx="9" cy="8" r="3" /><path d="M2 21v-2a7 5 0 0 1 14 0v2m1-16a3 3 0 0 1 0 6m1 3a5 5 0 0 1 4 5v2" /></>,
   chat: <path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-5 4V6a2 2 0 0 1 1-2Z" />,

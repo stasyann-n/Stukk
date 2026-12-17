@@ -61,6 +61,7 @@ async function mockSupabase(page: Page, aProfile = empty(A.id), bProfile = empty
       if (method === 'PUT') passwords.set(user.id, body.password)
       return respond(user)
     }
+    if (url.pathname === '/rest/v1/student_discovery') return respond([])
     if (url.pathname === '/rest/v1/profiles') {
       const row = profiles.get(requestId)
       if (!row || url.searchParams.get('id') !== 'eq.' + row.id) return respond({ code: 'PGRST116' }, 406)

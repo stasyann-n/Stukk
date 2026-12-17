@@ -1,4 +1,4 @@
-import { useRef, type PointerEvent } from 'react'
+import type { ReactNode } from 'react'
 import AvatarPreview from './AvatarPreview'
 import Icon from './Icon'
 import { getCompatibility } from '../data/compatibility'
@@ -70,64 +70,45 @@ export function ProfileIntro({ profile }: { profile: StudentProfile }) {
   </section>
 }
 
-export function StudentRow({ student, fit, href, saved, onSave }: {
-  student: Student; fit: ReturnType<typeof getCompatibility>; href: string; saved: boolean; onSave: () => void
+export function StudentRow({ student, fit, href, saved, onSave, selection }: {
+  student: Student; fit: ReturnType<typeof getCompatibility>; href: string; saved: boolean; onSave: () => void; selection?: ReactNode
 }) {
-  return <article className="student-row panel">
+  return <article className={`student-row panel${selection ? ' student-row--selectable' : ''}`}>
     <a href={href}><AvatarPreview profile={student} /><div><h2>{student.name}, {student.age}</h2><p className="muted">{student.city} · {study(student)}</p><Score fit={fit} /></div></a>
     <button type="button" className="icon-button bookmark" aria-pressed={saved} aria-label={`Зберегти профіль: ${student.name}`} onClick={onSave}><Icon name="bookmark" /></button>
+    {selection}
   </article>
 }
 
-export function StudentCard({ student, fit, saved, onSkip, onKnock, onSave }: {
-  student: Student; fit: ReturnType<typeof getCompatibility>; saved: boolean;
-  onSkip: () => void; onKnock: () => void; onSave: () => void
-}) {
-  const touch = useRef<{ x: number; y: number } | null>(null)
-  const swiped = useRef(false)
-  function endSwipe(event: PointerEvent) {
-    if (!touch.current) return
-    const x = event.clientX - touch.current.x
-    const y = event.clientY - touch.current.y
-    touch.current = null
-    if (Math.abs(x) < 56 || Math.abs(x) < 1.35 * Math.abs(y)) return
-    swiped.current = true
-    if (x < 0) onSkip()
-    else onKnock()
-  }
+const cleaning = ['Лад щодня', 'Лад 2+ рази/тиж.', 'Лад щотижня', 'Лад за потреби']
+const visitors = ['Гості рідко', 'Гості раз/міс.', 'Гості 2+ р./міс.', 'Гості щотижня', 'Часті гості']
+const smoking = ['Без куріння', 'Курить надворі', 'Курить']
 
-  const cleaning = ['Прибирає щодня', 'Прибирає 2+ рази/тиж.', 'Прибирає щотижня', 'Прибирає за потреби']
-  const visitors = ['Майже без гостей', 'Гості раз на міс.', 'Гості кілька разів', 'Гості щотижня', 'Часті гості']
-  const badges = [
-    student.answers.wake === 5 ? 'Гнучкий підйом' : `Підйом ${rhythm[0].options[student.answers.wake ?? 0]}`,
-    student.answers.smoking === 0 ? 'Без куріння' : 'Курить',
-    cleaning[student.answers.clean ?? 3],
-    student.answers.pets === 0 ? 'Має тварину' : visitors[student.answers.guests ?? 0],
-  ]
-
+export function StudentCard({ student, fit }: { student: Student; fit: ReturnType<typeof getCompatibility> }) {
+  const answers = student.answers
+  const wake = answers.wake === 5 ? 'Гнучкий підйом' : rhythm[0].options[answers.wake ?? -1]
+  const guests = answers.pets === 0 ? 'Має тварину' : visitors[answers.guests ?? -1]
   return <>
-    <div className="doors__stage">
-      <div className="doors__side doors__side--left" aria-hidden="true" />
-      <a className="candidate" href={`#student/${student.id}/doors`} aria-label={`Профіль: ${student.name}, ${student.age}`}
-        draggable={false} onPointerDown={(event) => { touch.current = { x: event.clientX, y: event.clientY }; swiped.current = false }}
-        onPointerUp={endSwipe} onPointerCancel={() => { touch.current = null }}
-        onClick={(event) => { if (swiped.current && event.detail !== 0) event.preventDefault() }}>
-        <AvatarPreview profile={student} variant="card" />
-        <div className="candidate__body">
-          <div className="candidate__score"><Score fit={fit} /></div>
-          <h2>{student.name}, {student.age}</h2>
-          <p className="candidate__study">{study(student)} · {student.city}</p>
-          <ul className="candidate__tags">{badges.map((badge) => <li className="tag" key={badge}>{badge}</li>)}</ul>
-          <p className="candidate__note">{student.bio}</p>
-        </div>
-      </a>
-      <div className="doors__side doors__side--right" aria-hidden="true" />
-    </div>
-    <div className="doors__actions">
-      <button type="button" className="icon-button" aria-label="Пропустити" onClick={onSkip}><Icon name="close" /></button>
-      <button type="button" className="button button--primary" onClick={onKnock}><Icon name="knock" />Постукати
-      </button>
-      <button type="button" className="icon-button bookmark" aria-label="Зберегти профіль" aria-pressed={saved} onClick={onSave}><Icon name="bookmark" /></button>
+    <div className="candidate__art"><AvatarPreview profile={student} variant="card" /></div>
+    <div className="candidate__body">
+      <div className="candidate__score"><Score fit={fit} /></div>
+      <div className="candidate__identity">
+        <h2>{student.name}, <span>{student.age}</span></h2>
+        <span className="candidate__city"><Icon name="location" />{student.city}</span>
+      </div>
+      <p className="candidate__study">{study(student)}</p>
+      <ul className="candidate__tags">
+        {wake && <li aria-label={`Підйом: ${wake}`}><Icon name="sunrise" />{wake}</li>}
+        {answers.smoking !== undefined && <li><Icon name={answers.smoking === 0 ? 'noSmoke' : 'smoke'} />{smoking[answers.smoking]}</li>}
+        {answers.clean !== undefined && <li aria-label={`Прибирання — ${household[0].options[answers.clean]}`}>
+          <Icon name="spark" />{cleaning[answers.clean]}
+        </li>}
+        {guests && <li aria-label={answers.pets === 0 ? guests : `Гості — ${living[0].options[answers.guests ?? -1]}`}>
+          <Icon name="group" />{guests}
+        </li>}
+      </ul>
+      <p className="candidate__note">{student.bio}</p>
+      <span className="candidate__details">Детальніше <Icon name="back" /></span>
     </div>
   </>
 }
