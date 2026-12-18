@@ -23,6 +23,16 @@ const tabs = [
 
 const views = [{ value: 'cards', label: 'Картки' }, { value: 'list', label: 'Список' }] as const
 type View = typeof views[number]['value']
+type OnMatch = (student: Candidate, conversationId: string) => void
+
+// Keep the browsing session when a student visits Requests and comes back.
+function useAccountSearch() {
+  const [view, setView] = useState<View>('cards')
+  const [skipped, setSkipped] = useState<string[]>([])
+  return { view, setView, skipped, setSkipped }
+}
+
+type AccountSearch = ReturnType<typeof useAccountSearch>
 
 function AccountCard({ person }: { person: Candidate }) {
   const avatar = migrateAvatar(person.avatar)
@@ -46,12 +56,11 @@ function canKnock(person: Candidate) {
   return person.knock_state === 'available' || person.knock_state === 'incoming'
 }
 
-function AccountDeck({ students, sending, onKnock, view, onView, onClearError }: {
-  students: Candidate[]; sending: boolean; onKnock: (id: string) => Promise<boolean>
-  view: View; onView: (view: View) => void; onClearError: () => void
+function AccountDeck({ students, sending, onKnock, search, onClearError }: {
+  students: Candidate[]; sending: boolean; onKnock: (person: Candidate) => Promise<boolean>
+  search: AccountSearch; onClearError: () => void
 }) {
-  // Keep local skips across view changes. Only an explicit rejection in the list calls dismiss.
-  const [skipped, setSkipped] = useState<string[]>([])
+  const { skipped, setSkipped, view, setView } = search
   const queue = useSwipeQueue(students.filter(canKnock), (item) => item.user_id, skipped, (id) => {
     onClearError()
     setSkipped((ids) => ids.filter((item) => item !== id))
@@ -60,14 +69,14 @@ function AccountDeck({ students, sending, onKnock, view, onView, onClearError }:
   const cards = view === 'cards'
   return <>
     <div className="panel-heading swipe-views">
-      <Segments label="Вигляд пошуку" items={views} value={view} onChange={onView} />
+      <Segments label="Вигляд пошуку" items={views} value={view} onChange={setView} />
       {cards && person && <SwipeHints />}
     </div>
     {cards && person && <SwipeDeck cardId={person.user_id} name={person.display_name}
       incoming={person.knock_state === 'incoming'} sending={sending} restored={queue.restored} onUndo={queue.undo}
       next={next && <AccountCard person={next} />}
       onSkip={() => { onClearError(); setSkipped((ids) => [...ids, person.user_id]) }}
-      onKnock={() => onKnock(person.user_id)}>
+      onKnock={() => onKnock(person)}>
       <AccountCard person={person} />
     </SwipeDeck>}
     {cards && !person && <SwipeEmpty onUndo={queue.undo} onReset={() => { queue.reset(); setSkipped([]) }} />}
@@ -88,9 +97,10 @@ function KnockActions({ person, disabled, onAction }: {
   </div>
 }
 
-function StudentDirectory({ userId, requests }: { userId: string; requests: boolean }) {
+type AccountDoorsProps = { userId: string; requests: boolean; onMatch: OnMatch }
+
+function StudentDirectory({ userId, requests, search, onMatch }: AccountDoorsProps & { search: AccountSearch }) {
   const [tab, setTab] = useState<typeof tabs[number]['value']>('incoming')
-  const [view, setView] = useState<View>('cards')
   const [students, setStudents] = useState<Candidate[]>()
   const [error, setError] = useState('')
   const [actionError, setActionError] = useState('')
@@ -123,8 +133,9 @@ function StudentDirectory({ userId, requests }: { userId: string; requests: bool
     }
   }, [attempt, userId, requests])
 
-  async function respond(id: string, dismiss: boolean) {
-    if (pending.current) return false
+  async function respond(person: Candidate, dismiss: boolean) {
+    if (pending.current || !canKnock(person)) return false
+    const id = person.user_id
     version.current++
     pending.current = id
     setBusy(true)
@@ -137,20 +148,20 @@ function StudentDirectory({ userId, requests }: { userId: string; requests: bool
       setActionError(dismiss ? result.error.message : `Не вдалося підтвердити стук. ${result.error.message} Можна постукати ще раз.`)
       return false
     }
-    if (result.data) {
-      window.location.hash = 'chat/direct/' + result.data
-    } else {
-      setStudents((current) => current?.flatMap((person) => {
-        if (person.user_id !== id) return [person]
-        return dismiss ? [] : [{ ...person, knock_state: 'outgoing' as const }]
-      }))
-      refresh()
-    }
+    const room = result.data
+    setStudents((current) => current?.flatMap((candidate) => {
+      if (candidate.user_id !== id) return [candidate]
+      if (room) return [{ ...candidate, knock_state: 'matched' as const, conversation_id: room }]
+      return dismiss ? [] : [{ ...candidate, knock_state: 'outgoing' as const }]
+    }))
+    // A room ID is the server's confirmation, including simultaneous knocks.
+    if (room && !dismiss) onMatch(person, room)
+    else refresh()
     return true
   }
 
   const shown = students?.filter((person) => !requests || person.knock_state === tab)
-  const cards = !requests && view === 'cards'
+  const cards = !requests && search.view === 'cards'
   const rows = cards ? shown?.filter((person) => !canKnock(person)) : shown
   const incoming = students?.filter((person) => person.knock_state === 'incoming').length
   return <>
@@ -167,14 +178,14 @@ function StudentDirectory({ userId, requests }: { userId: string; requests: bool
       {requests ? 'Тут поки нічого немає.' : 'Інших студентів в активному пошуку поки немає. Заглянь сюди пізніше.'}
     </p>}
     {!requests && students && students.length > 0 && <AccountDeck students={students} sending={busy}
-      view={view} onView={setView} onKnock={(id) => respond(id, false)} onClearError={() => setActionError('')} />}
+      search={search} onKnock={(person) => respond(person, false)} onClearError={() => setActionError('')} />}
     {Boolean(rows?.length) && <div className="card-list">
       {rows?.map((person) => <article className="panel" key={person.user_id}>
         <div className="name-link">
           <DirectAvatar avatar={person.avatar} />
           <div><h2>{person.display_name}</h2><p className="muted">{cityById.get(person.target_city_id)?.name}</p></div>
         </div>
-        <KnockActions person={person} disabled={busy} onAction={(dismiss) => respond(person.user_id, dismiss)} />
+        <KnockActions person={person} disabled={busy} onAction={(dismiss) => respond(person, dismiss)} />
         {person.knock_state === 'incoming' && <p className="muted">Після відхилення ви більше не зможете постукати одне до одного.</p>}
       </article>)}
     </div>}
@@ -182,7 +193,9 @@ function StudentDirectory({ userId, requests }: { userId: string; requests: bool
   </>
 }
 
-export default function AccountDoors({ userId, requests }: { userId: string; requests: boolean }) {
+export default function AccountDoors(props: AccountDoorsProps) {
+  const { requests } = props
+  const search = useAccountSearch()
   const discovery = useDiscoveryControls()
   if (!discovery) return null
   return <main className="doors">
@@ -192,7 +205,7 @@ export default function AccountDoors({ userId, requests }: { userId: string; req
     </header>
     <section className="content-pad stack">
       <h1 className="page-title">{requests ? 'Запити' : 'Двері'}</h1>
-      {isDiscoverable(discovery.profile) ? <StudentDirectory key={String(requests)} userId={userId} requests={requests} /> :
+      {isDiscoverable(discovery.profile) ? <StudentDirectory key={String(requests)} {...props} search={search} /> :
         <section className="panel stack">
           <h2>Знайомся зі студентами Stukk</h2>
           <p>Постукай до студента, з яким хочеш жити. Коли він постукає у відповідь, відкриється особистий чат.</p>

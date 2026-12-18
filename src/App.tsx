@@ -6,11 +6,13 @@ import { signOut } from './data/auth'
 import { demoProfile, freshDemo, groupKey, me, personalKey, sampleDemo, studentById } from './data/demo'
 import { getProfile, hasRequiredProfileFields, updateProfile } from './data/profiles'
 import { readDemo, saveDemo } from './data/storage'
+import MutualKnockDialog from './components/MutualKnockDialog'
+import type { MutualKnock } from './data/mutual-knock'
 import AuthPage, { AuthLinkPage } from './pages/AuthPage'
 import ChatPage, { ChatsPage } from './pages/ChatPage'
 import DirectChats from './pages/DirectChats'
 import AccountDoors from './pages/AccountDoors'
-import DoorsPage from './pages/DoorsPage'
+import DoorsPage, { initialDoorFilters } from './pages/DoorsPage'
 import GroupsPage, { GroupPage } from './pages/GroupsPage'
 import HomePage from './pages/HomePage'
 import ProfilePage, { OwnProfilePage } from './pages/ProfilePage'
@@ -113,6 +115,8 @@ function Workspace({ account, checking, sessionError, onSignedIn }: {
   const [route, setRoute] = useState(readRoute)
   const [storedState, setState] = useState(() => readDemo(account?.user.id))
   const [selectedIds, setComparisonIds] = useState<string[]>([])
+  const [doorFilters, setDoorFilters] = useState(initialDoorFilters)
+  const [match, setMatch] = useState<MutualKnock>()
   const comparisonIds = selectedIds.filter((id) => storedState.saved.includes(id))
   const userId = account?.user.id
   const discovery = useDiscovery(account?.profile.onboarding_completed ? userId : undefined, storedState.profile)
@@ -138,7 +142,10 @@ function Workspace({ account, checking, sessionError, onSignedIn }: {
 
   useEffect(() => {
     function navigate() {
-      setRoute(readRoute())
+      const destination = readRoute()
+      setMatch(undefined)
+      if (destination === 'home' || !destination) setDoorFilters(initialDoorFilters)
+      setRoute(destination)
       window.scrollTo(0, 0)
     }
     window.addEventListener('hashchange', navigate)
@@ -208,10 +215,19 @@ function Workspace({ account, checking, sessionError, onSignedIn }: {
   }
 
   function onKnock(studentId: string) {
+    if (match) return
+    if (state.matches.includes(studentId)) return go(`chat/person/${studentId}`)
     const next = knock(state, studentId)
     if (next === state) return
     setState((current) => knock(current, studentId))
-    if (next.matches.includes(studentId)) go(`chat/person/${studentId}`)
+    const student = studentById(studentId)
+    if (student && next.matches.includes(studentId)) setMatch({ kind: 'demo', student })
+  }
+
+  function continueSearch() {
+    if (page === 'doors' && id !== 'requests') return setMatch(undefined)
+    if (section === 'catalog' || section === 'saved') return go(`doors/${section}`)
+    go(userId && match?.kind === 'demo' ? 'doors/recommended' : 'doors')
   }
 
   function onSave(studentId: string) {
@@ -258,10 +274,12 @@ function Workspace({ account, checking, sessionError, onSignedIn }: {
       case 'doors':
         active = 'doors'
         if (userId && (!id || (id === 'requests' && section !== 'demo'))) {
-          content = <AccountDoors userId={userId} requests={id === 'requests'} />
+          content = <AccountDoors userId={userId} requests={id === 'requests'}
+            onMatch={(student, conversationId) => setMatch({ kind: 'account', student, conversationId })} />
           break
         }
         content = <DoorsPage state={state} accountDemo={Boolean(userId)} tab={id === 'catalog' || id === 'saved' ? id : 'recommended'} requests={id === 'requests'}
+          filters={doorFilters} onFilter={setDoorFilters}
           comparing={id === 'saved' && section === 'compare'}
           comparisonIds={comparisonIds} onSelect={setComparisonIds}
           onKnock={onKnock} onSave={onSave}
@@ -339,6 +357,9 @@ function Workspace({ account, checking, sessionError, onSignedIn }: {
         content = <HomePage hasProfile={state.completed} hasDraft={Boolean(profile.name || profile.age || state.step)}
           onDemo={account ? undefined : openDemo} account={Boolean(account)} checking={checking} sessionError={sessionError} />
     }
+    // A newly confirmed knock is an event. Loading saved matches never opens this dialog.
+    content = <>{content}{match && <MutualKnockDialog profile={profile} match={match}
+      onWrite={go} onContinue={continueSearch} />}</>
     if (userId && state.completed) content = <DiscoveryContext value={discovery}>{content}</DiscoveryContext>
   }
 
